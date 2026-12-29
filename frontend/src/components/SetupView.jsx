@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Copy,
   Check,
+  LogIn,
   Plus,
   Trash2,
   Users,
@@ -15,18 +16,22 @@ import { leaningTone } from '../utils/scoring';
 export default function SetupView({
   issues,
   profile,
+  authUser,
   friendGroups,
+  onSignIn,
   onCreateIssue,
   onUpdateIssue,
   onDeleteIssue,
   onUpdateProfile,
   onCreateFriendGroup,
+  onJoinFriendGroup,
 }) {
   const [subTab, setSubTab] = useState('issues');
   const [showNewIssue, setShowNewIssue] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [displayName, setDisplayName] = useState(profile?.display_name || '');
   const [groupName, setGroupName] = useState('');
+  const [joinCode, setJoinCode] = useState('');
   const [newIssue, setNewIssue] = useState({
     title: '',
     category: 'Policy',
@@ -34,8 +39,12 @@ export default function SetupView({
     left_label: '',
     right_label: '',
     default_weight: 5,
-    source_attribution: 'Custom User Issue',
+    source_attribution: 'Custom Issue',
   });
+
+  useEffect(() => {
+    setDisplayName(profile?.display_name || '');
+  }, [profile?.display_name]);
 
   const handleCopyCode = async () => {
     if (!profile?.share_code) return;
@@ -66,7 +75,7 @@ export default function SetupView({
       left_label: '',
       right_label: '',
       default_weight: 5,
-      source_attribution: 'Custom User Issue',
+      source_attribution: 'Custom Issue',
     });
     setShowNewIssue(false);
   };
@@ -78,17 +87,23 @@ export default function SetupView({
     setGroupName('');
   };
 
+  const handleJoinGroup = async (e) => {
+    e.preventDefault();
+    if (!joinCode.trim()) return;
+    await onJoinFriendGroup(joinCode.trim());
+    setJoinCode('');
+  };
+
   return (
     <>
       <div className="section-intro">
         <h2>Configure &amp; Social</h2>
         <p>
-          Customize the political issue list and default weights, or prepare
-          friend groups for side-by-side score comparison.
+          Manage your political issue list and weights, or create and join
+          friend groups for side-by-side spectrum comparisons.
         </p>
       </div>
 
-      {/* Sub-navigation */}
       <div className="subtabs" role="tablist">
         <button
           type="button"
@@ -140,7 +155,7 @@ export default function SetupView({
           {showNewIssue && (
             <form className="card form-stack" onSubmit={handleCreateIssue}>
               <h3 style={{ margin: 0, fontSize: '0.96rem' }}>
-                Add Configurable Issue
+                Add Custom Political Issue
               </h3>
               <div className="field-row-2">
                 <div className="field">
@@ -260,57 +275,84 @@ export default function SetupView({
                   <span className="issue-category">{issue.category}</span>
                   <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>
                     {issue.title}
+                    {issue.isDefault && (
+                      <span className="sample-tag">Built-in</span>
+                    )}
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <button
-                    type="button"
-                    className="expand-btn"
-                    title={issue.active ? 'Disable issue' : 'Enable issue'}
-                    onClick={() =>
-                      onUpdateIssue(issue.id, { active: !issue.active })
-                    }
-                  >
-                    {issue.active ? (
-                      <ToggleRight size={22} color="var(--success)" />
-                    ) : (
-                      <ToggleLeft size={22} color="var(--ink-muted)" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-danger-ghost"
-                    aria-label={`Delete ${issue.title}`}
-                    onClick={() => onDeleteIssue(issue.id)}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
+                {!issue.isDefault && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <button
+                      type="button"
+                      className="expand-btn"
+                      title={issue.active ? 'Disable issue' : 'Enable issue'}
+                      onClick={() =>
+                        onUpdateIssue(issue.id, { active: !issue.active })
+                      }
+                    >
+                      {issue.active ? (
+                        <ToggleRight size={22} color="var(--success)" />
+                      ) : (
+                        <ToggleLeft size={22} color="var(--ink-muted)" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger-ghost"
+                      aria-label={`Delete ${issue.title}`}
+                      onClick={() => onDeleteIssue(issue.id)}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="weight-row" style={{ marginTop: 10 }}>
                 <span className="weight-label">Default Weight</span>
-                <input
-                  type="range"
-                  min={1}
-                  max={10}
-                  value={issue.default_weight}
-                  className="weight-slider"
-                  onChange={(e) =>
-                    onUpdateIssue(issue.id, {
-                      default_weight: Number(e.target.value),
-                    })
-                  }
-                />
+                {issue.isDefault ? (
+                  <span style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
+                    Customize per evaluation on the Rate tab
+                  </span>
+                ) : (
+                  <input
+                    type="range"
+                    min={1}
+                    max={10}
+                    value={issue.default_weight}
+                    className="weight-slider"
+                    onChange={(e) =>
+                      onUpdateIssue(issue.id, {
+                        default_weight: Number(e.target.value),
+                      })
+                    }
+                  />
+                )}
                 <span className="weight-badge">{issue.default_weight}×</span>
               </div>
             </div>
           ))}
         </>
+      ) : !authUser ? (
+        <section className="card empty-state form-stack">
+          <Users size={28} style={{ margin: '0 auto', opacity: 0.6 }} />
+          <p style={{ margin: 0 }}>
+            Sign in with Google to get your personal share code, save
+            evaluations, and compare scores with friends in private groups.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            style={{ margin: '0 auto' }}
+            onClick={onSignIn}
+          >
+            <LogIn size={14} />
+            Sign in with Google
+          </button>
+        </section>
       ) : (
         <>
-          {/* User Profile & Share Code (Social Expansion Ready) */}
           <section className="card form-stack">
             <h3 style={{ margin: 0, fontSize: '0.98rem' }}>Your Profile</h3>
             <div style={{ display: 'flex', gap: 8 }}>
@@ -343,7 +385,7 @@ export default function SetupView({
               </div>
               <div className="share-code-box">
                 <span className="share-code-value">
-                  {profile?.share_code || 'CC-READY'}
+                  {profile?.share_code || 'Loading…'}
                 </span>
                 <button
                   type="button"
@@ -357,10 +399,9 @@ export default function SetupView({
             </div>
           </section>
 
-          {/* Create Friend Group */}
           <form className="card form-stack" onSubmit={handleCreateGroup}>
             <h3 style={{ margin: 0, fontSize: '0.98rem' }}>
-              Friend Groups (Expansion Ready)
+              Create a Friend Group
             </h3>
             <p
               style={{
@@ -370,9 +411,8 @@ export default function SetupView({
                 lineHeight: 1.45,
               }}
             >
-              The Rails database already models users, friendships, and friend
-              groups. Create a group below to generate an invite code and
-              preview group spectrum comparisons.
+              Start a private group to generate an invite code and compare
+              normalized spectrum scores with friends.
             </p>
             <div style={{ display: 'flex', gap: 8 }}>
               <input
@@ -392,7 +432,28 @@ export default function SetupView({
             </div>
           </form>
 
-          {/* Friend Group Comparisons */}
+          <form className="card form-stack" onSubmit={handleJoinGroup}>
+            <h3 style={{ margin: 0, fontSize: '0.98rem' }}>
+              Join with Invite Code
+            </h3>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                id="join-group-code-input"
+                className="input"
+                placeholder="e.g. GRP-A1B2C"
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value)}
+              />
+              <button
+                type="submit"
+                id="join-group-btn"
+                className="btn btn-secondary btn-sm"
+              >
+                Join
+              </button>
+            </div>
+          </form>
+
           {friendGroups.map((group) => (
             <section key={group.id} className="card form-stack">
               <div

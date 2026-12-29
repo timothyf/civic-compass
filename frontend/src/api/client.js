@@ -1,13 +1,24 @@
+import { auth } from '../firebase';
+
 const API_BASE = '/api/v1';
 
+async function authHeaders() {
+  const user = auth.currentUser;
+  if (!user) return {};
+  const token = await user.getIdToken();
+  return { Authorization: `Bearer ${token}` };
+}
+
 async function request(path, options = {}) {
+  const bearer = await authHeaders();
   const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      ...bearer,
       ...(options.headers || {}),
     },
-    ...options,
   });
 
   const text = await response.text();
@@ -25,7 +36,9 @@ async function request(path, options = {}) {
       data?.error ||
       (Array.isArray(data?.errors) ? data.errors.join(', ') : null) ||
       `Request failed (${response.status})`;
-    throw new Error(message);
+    const err = new Error(message);
+    err.status = response.status;
+    throw err;
   }
 
   return data;
@@ -83,5 +96,10 @@ export const api = {
     request('/friend_groups', {
       method: 'POST',
       body: JSON.stringify({ friend_group }),
+    }),
+  joinFriendGroup: (invite_code) =>
+    request('/friend_groups/join', {
+      method: 'POST',
+      body: JSON.stringify({ invite_code }),
     }),
 };

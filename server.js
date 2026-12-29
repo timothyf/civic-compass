@@ -1,0 +1,986 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const firebaseConfig = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8')
+);
+
+const adminApp =
+  getApps().length > 0
+    ? getApps()[0]
+    : initializeApp({ projectId: firebaseConfig.projectId });
+
+const db = getFirestore(adminApp, firebaseConfig.firestoreDatabaseId);
+const adminAuth = getAuth(adminApp);
+
+const DEFAULT_ISSUES = [
+  {
+    id: 'default-economy-fiscal-policy',
+    slug: 'economy-fiscal-policy',
+    title: 'Economy & Fiscal Policy',
+    category: 'Economic',
+    summary:
+      'Balancing public investment and progressive taxation against lower tax rates, deregulation, and federal spending limits.',
+    left_label: 'Public investment & progressive taxation',
+    right_label: 'Lower taxes & reduced federal spending',
+    default_weight: 9,
+    position: 1,
+    active: true,
+    isDefault: true,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (2025–2026)',
+  },
+  {
+    id: 'default-health-care-policy',
+    slug: 'health-care-policy',
+    title: 'Health Care Coverage',
+    category: 'Health',
+    summary:
+      'The balance between expanding publicly backed health coverage versus encouraging private, market-driven health plans.',
+    left_label: 'Expanded public coverage & cost controls',
+    right_label: 'Market-based private insurance & competition',
+    default_weight: 8,
+    position: 2,
+    active: true,
+    isDefault: true,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (2025–2026)',
+  },
+  {
+    id: 'default-immigration-border-policy',
+    slug: 'immigration-border-policy',
+    title: 'Immigration & Border Policy',
+    category: 'Governance',
+    summary:
+      'Emphasizing legal pathways and humanitarian admissions versus prioritizing stricter border enforcement and admission caps.',
+    left_label: 'Expanded legal pathways & humanitarian relief',
+    right_label: 'Stricter border enforcement & lower limits',
+    default_weight: 8,
+    position: 3,
+    active: true,
+    isDefault: true,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (2025–2026)',
+  },
+  {
+    id: 'default-crime-public-safety',
+    slug: 'crime-public-safety',
+    title: 'Crime & Public Safety',
+    category: 'Governance',
+    summary:
+      'Focusing on criminal justice reform and preventive community programs versus expanded policing and stricter sentencing.',
+    left_label: 'Community prevention & justice reform',
+    right_label: 'Expanded policing & tougher enforcement',
+    default_weight: 7,
+    position: 4,
+    active: true,
+    isDefault: true,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (2025–2026)',
+  },
+  {
+    id: 'default-environment-energy',
+    slug: 'environment-energy',
+    title: 'Environment & Energy Transition',
+    category: 'Environment',
+    summary:
+      'Accelerating renewable energy transitions and emissions standards versus prioritizing domestic fossil-fuel output and deregulation.',
+    left_label: 'Clean energy transition & climate regulation',
+    right_label: 'Domestic energy production & deregulation',
+    default_weight: 7,
+    position: 5,
+    active: true,
+    isDefault: true,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (2025–2026)',
+  },
+  {
+    id: 'default-gun-policy',
+    slug: 'gun-policy',
+    title: 'Firearm & Gun Policy',
+    category: 'Rights & Safety',
+    summary:
+      'Weighing broader firearm regulations and universal background checks against strong protections for gun ownership rights.',
+    left_label: 'Stricter firearm regulations & restrictions',
+    right_label: 'Broad Second Amendment protections',
+    default_weight: 7,
+    position: 6,
+    active: true,
+    isDefault: true,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (2025–2026)',
+  },
+  {
+    id: 'default-reproductive-policy',
+    slug: 'reproductive-policy',
+    title: 'Abortion & Reproductive Policy',
+    category: 'Social',
+    summary:
+      'Federal and state legal frameworks governing access to abortion and reproductive health services.',
+    left_label: 'Broad legal access to abortion care',
+    right_label: 'Legal restrictions on abortion',
+    default_weight: 7,
+    position: 7,
+    active: true,
+    isDefault: true,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (2025–2026)',
+  },
+  {
+    id: 'default-social-safety-net',
+    slug: 'social-safety-net',
+    title: 'Social Safety Net & Government Role',
+    category: 'Economic',
+    summary:
+      'The scope of federal assistance programs for housing, nutrition, and income support versus targeted, limited government aid.',
+    left_label: 'Broader federal assistance programs',
+    right_label: 'Targeted aid & limited federal scope',
+    default_weight: 6,
+    position: 8,
+    active: true,
+    isDefault: true,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (2025–2026)',
+  },
+  {
+    id: 'default-voting-election-policy',
+    slug: 'voting-election-policy',
+    title: 'Voting & Election Administration',
+    category: 'Governance',
+    summary:
+      'Expanding early voting and mail-in ballot access versus tightening voter identification and verification rules.',
+    left_label: 'Broader mail-in & early voting access',
+    right_label: 'Stricter voter ID & verification rules',
+    default_weight: 6,
+    position: 9,
+    active: true,
+    isDefault: true,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (2025–2026)',
+  },
+  {
+    id: 'default-foreign-policy-aid',
+    slug: 'foreign-policy-aid',
+    title: 'Foreign Policy & International Aid',
+    category: 'Foreign Policy',
+    summary:
+      'Prioritizing multilateral alliances and international aid versus focusing resources primarily on domestic priorities.',
+    left_label: 'Multilateral alliances & international aid',
+    right_label: 'Domestic prioritization & selective engagement',
+    default_weight: 5,
+    position: 10,
+    active: true,
+    isDefault: true,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (2025–2026)',
+  },
+];
+
+const SAMPLE_CANDIDATES = [
+  {
+    id: 'sample-progressive',
+    name: 'Public-Investment Progressive Platform',
+    affiliation_label: 'Sample Archetype · Left',
+    office: 'Illustrative Policy Template',
+    bio: 'Emphasizes expanded public health coverage, climate regulation, stronger social safety nets, and broad voting access.',
+    source_url: '',
+    is_sample: true,
+    ownerId: '',
+    positions: {
+      'default-economy-fiscal-policy': 15,
+      'default-health-care-policy': 10,
+      'default-immigration-border-policy': 20,
+      'default-crime-public-safety': 22,
+      'default-environment-energy': 10,
+      'default-gun-policy': 12,
+      'default-reproductive-policy': 10,
+      'default-social-safety-net': 15,
+      'default-voting-election-policy': 15,
+      'default-foreign-policy-aid': 25,
+    },
+  },
+  {
+    id: 'sample-center-left',
+    name: 'Pragmatic Center-Left Platform',
+    affiliation_label: 'Sample Archetype · Center-Left',
+    office: 'Illustrative Policy Template',
+    bio: 'Combines targeted social programs and clean-energy incentives with moderate stances on fiscal balance and public safety.',
+    source_url: '',
+    is_sample: true,
+    ownerId: '',
+    positions: {
+      'default-economy-fiscal-policy': 35,
+      'default-health-care-policy': 30,
+      'default-immigration-border-policy': 42,
+      'default-crime-public-safety': 48,
+      'default-environment-energy': 28,
+      'default-gun-policy': 30,
+      'default-reproductive-policy': 25,
+      'default-social-safety-net': 35,
+      'default-voting-election-policy': 30,
+      'default-foreign-policy-aid': 32,
+    },
+  },
+  {
+    id: 'sample-center-right',
+    name: 'Pragmatic Center-Right Platform',
+    affiliation_label: 'Sample Archetype · Center-Right',
+    office: 'Illustrative Policy Template',
+    bio: 'Prioritizes fiscal restraint, private-sector growth, and border security alongside moderate positions on select social policies.',
+    source_url: '',
+    is_sample: true,
+    ownerId: '',
+    positions: {
+      'default-economy-fiscal-policy': 72,
+      'default-health-care-policy': 65,
+      'default-immigration-border-policy': 68,
+      'default-crime-public-safety': 72,
+      'default-environment-energy': 62,
+      'default-gun-policy': 68,
+      'default-reproductive-policy': 58,
+      'default-social-safety-net': 66,
+      'default-voting-election-policy': 68,
+      'default-foreign-policy-aid': 55,
+    },
+  },
+  {
+    id: 'sample-conservative',
+    name: 'Market-Oriented Conservative Platform',
+    affiliation_label: 'Sample Archetype · Right',
+    office: 'Illustrative Policy Template',
+    bio: 'Prioritizes lower taxes, deregulation, domestic energy production, strong border enforcement, and strict Second Amendment protections.',
+    source_url: '',
+    is_sample: true,
+    ownerId: '',
+    positions: {
+      'default-economy-fiscal-policy': 88,
+      'default-health-care-policy': 85,
+      'default-immigration-border-policy': 90,
+      'default-crime-public-safety': 86,
+      'default-environment-energy': 88,
+      'default-gun-policy': 92,
+      'default-reproductive-policy': 86,
+      'default-social-safety-net': 85,
+      'default-voting-election-policy': 86,
+      'default-foreign-policy-aid': 78,
+    },
+  },
+];
+
+// --- Pure Scoring Logic (identical to Rails Scoring::Normalizer & Calculators) ---
+function normalizeScore(rawScore, scaleMax) {
+  const max = Number(scaleMax);
+  if (max !== 5 && max !== 10) {
+    throw new Error('scale_max must be 5 or 10');
+  }
+  const raw = Number(rawScore);
+  if (!Number.isInteger(raw) || raw < 1 || raw > max) {
+    throw new Error(`raw_score must be an integer between 1 and ${max}`);
+  }
+  return Number((((raw - 1) / (max - 1)) * 100).toFixed(2));
+}
+
+function toSpectrum(norm) {
+  return Number(((Number(norm) - 50) * 2).toFixed(2));
+}
+
+function leaningLabel(norm) {
+  const s = Number(norm);
+  if (s <= 22) return 'Strongly Left';
+  if (s <= 38) return 'Left-Leaning';
+  if (s <= 46) return 'Center-Left';
+  if (s < 54) return 'Balanced / Center';
+  if (s < 62) return 'Center-Right';
+  if (s < 78) return 'Right-Leaning';
+  return 'Strongly Right';
+}
+
+function randomCode(prefix, length) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  const bytes = crypto.randomBytes(length);
+  for (let i = 0; i < length; i++) {
+    out += chars[bytes[i] % chars.length];
+  }
+  return `${prefix}-${out}`;
+}
+
+function slugify(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+}
+
+// --- Idempotent Firestore Seed ---
+let seedPromise = null;
+function ensureSeeded() {
+  if (!seedPromise) {
+    seedPromise = (async () => {
+      const existingIssues = await db
+        .collection('issues')
+        .where('isDefault', '==', true)
+        .limit(1)
+        .get();
+
+      if (existingIssues.empty) {
+        const batch = db.batch();
+        const now = new Date().toISOString();
+        for (const issue of DEFAULT_ISSUES) {
+          const { id, ...data } = issue;
+          batch.set(db.collection('issues').doc(id), {
+            ...data,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+        await batch.commit();
+      }
+
+      const existingSamples = await db
+        .collection('candidate_profiles')
+        .where('is_sample', '==', true)
+        .limit(1)
+        .get();
+
+      if (existingSamples.empty) {
+        const batch = db.batch();
+        const now = new Date().toISOString();
+        for (const cand of SAMPLE_CANDIDATES) {
+          const { id, ...data } = cand;
+          batch.set(db.collection('candidate_profiles').doc(id), {
+            ...data,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+        await batch.commit();
+      }
+    })().catch((err) => {
+      seedPromise = null;
+      throw err;
+    });
+  }
+  return seedPromise;
+}
+
+// --- Auth Middleware (Firebase Admin SDK verifyIdToken) ---
+async function verifyBearer(req) {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) return null;
+  const token = header.slice(7).trim();
+  if (!token) return null;
+  const decoded = await adminAuth.verifyIdToken(token);
+  return {
+    uid: decoded.uid,
+    email: decoded.email || '',
+    name: decoded.name || decoded.email?.split('@')[0] || 'Member',
+  };
+}
+
+async function optionalAuth(req, res, next) {
+  try {
+    req.user = await verifyBearer(req);
+    next();
+  } catch {
+    res.status(401).json({ error: 'Invalid or expired authentication token' });
+  }
+}
+
+async function requireAuth(req, res, next) {
+  try {
+    const user = await verifyBearer(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Sign in with Google to continue' });
+    }
+    req.user = user;
+    next();
+  } catch {
+    res.status(401).json({ error: 'Invalid or expired authentication token' });
+  }
+}
+
+async function ensureUserProfile(user) {
+  const ref = db.collection('users').doc(user.uid);
+  const snap = await ref.get();
+  if (snap.exists) {
+    return { id: snap.id, ...snap.data() };
+  }
+  const now = new Date().toISOString();
+  const profile = {
+    uid: user.uid,
+    display_name: String(user.name || 'Member').slice(0, 80),
+    email: String(user.email || '').slice(0, 160),
+    share_code: randomCode('CC', 6),
+    createdAt: now,
+    updatedAt: now,
+  };
+  await ref.set(profile);
+  return { id: user.uid, ...profile };
+}
+
+async function listIssuesForUser(uid, activeOnly = false) {
+  await ensureSeeded();
+  const [defaultSnap, customSnap] = await Promise.all([
+    db.collection('issues').where('isDefault', '==', true).get(),
+    uid ? db.collection('issues').where('ownerId', '==', uid).get() : Promise.resolve({ docs: [] }),
+  ]);
+
+  const byId = new Map();
+  for (const doc of [...defaultSnap.docs, ...customSnap.docs]) {
+    byId.set(doc.id, { id: doc.id, ...doc.data() });
+  }
+
+  let items = Array.from(byId.values()).sort(
+    (a, b) => (a.position || 999) - (b.position || 999) || a.title.localeCompare(b.title)
+  );
+  if (activeOnly) {
+    items = items.filter((i) => i.active !== false);
+  }
+  return items;
+}
+
+async function latestAssessmentForUser(uid) {
+  const snap = await db
+    .collection('assessments')
+    .where('ownerId', '==', uid)
+    .get();
+  if (snap.empty) return null;
+  const sorted = snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => String(b.completed_at || '').localeCompare(String(a.completed_at || '')));
+  return sorted[0];
+}
+
+async function listMatchedCandidates(uid, specificAssessment = null) {
+  await ensureSeeded();
+  const [issues, sampleSnap, customSnap, assessment] = await Promise.all([
+    listIssuesForUser(uid, false),
+    db.collection('candidate_profiles').where('is_sample', '==', true).get(),
+    uid
+      ? db.collection('candidate_profiles').where('ownerId', '==', uid).get()
+      : Promise.resolve({ docs: [] }),
+    specificAssessment
+      ? Promise.resolve(specificAssessment)
+      : uid
+      ? latestAssessmentForUser(uid)
+      : Promise.resolve(null),
+  ]);
+
+  const issuesById = new Map(issues.map((i) => [i.id, i]));
+  const ratingsByIssue = new Map(
+    (assessment?.ratings || []).map((r) => [String(r.issue_id), r])
+  );
+
+  const profiles = [...sampleSnap.docs, ...customSnap.docs].map((d) => ({
+    id: d.id,
+    ...d.data(),
+  }));
+
+  const scored = profiles.map((prof) => {
+    const posMap = prof.positions || {};
+    let weightedDiff = 0;
+    let totalWeight = 0;
+
+    const comparisons = issues
+      .filter((i) => posMap[i.id] !== undefined)
+      .map((issue) => {
+        const candNorm = Number(posMap[issue.id]);
+        const userRating = ratingsByIssue.get(String(issue.id));
+        if (userRating) {
+          const userNorm = Number(userRating.normalized_score);
+          const weight = Number(userRating.weight);
+          const diff = Math.abs(userNorm - candNorm);
+          weightedDiff += diff * weight;
+          totalWeight += weight;
+          return {
+            issue_id: issue.id,
+            issue_title: issue.title,
+            candidate_normalized_score: candNorm,
+            user_normalized_score: userNorm,
+            weight,
+            issue_alignment_pct: Number((100 - diff).toFixed(1)),
+          };
+        }
+        return {
+          issue_id: issue.id,
+          issue_title: issuesById.get(issue.id)?.title || issue.id,
+          candidate_normalized_score: candNorm,
+          user_normalized_score: null,
+          weight: null,
+          issue_alignment_pct: null,
+        };
+      });
+
+    const alignmentPct =
+      totalWeight > 0
+        ? Number(Math.max(0, Math.min(100, 100 - weightedDiff / totalWeight)).toFixed(1))
+        : null;
+
+    return {
+      id: prof.id,
+      name: prof.name,
+      affiliation_label: prof.affiliation_label,
+      office: prof.office || '',
+      bio: prof.bio || '',
+      source_url: prof.source_url || '',
+      is_sample: Boolean(prof.is_sample),
+      alignment_pct: alignmentPct,
+      issue_comparisons: comparisons,
+    };
+  });
+
+  return scored.sort((a, b) => (b.alignment_pct ?? -1) - (a.alignment_pct ?? -1));
+}
+
+// --- Express App ---
+const app = express();
+app.use(express.json({ limit: '1mb' }));
+
+app.get('/api/v1/health', (_req, res) => {
+  res.json({ status: 'ok' });
+});
+
+app.get('/api/v1/profile', requireAuth, async (req, res) => {
+  try {
+    const profile = await ensureUserProfile(req.user);
+    const groupsSnap = await db
+      .collection('friend_groups')
+      .where('memberIds', 'array-contains', req.user.uid)
+      .get();
+    res.json({
+      profile: {
+        ...profile,
+        group_count: groupsSnap.size,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/v1/profile', requireAuth, async (req, res) => {
+  try {
+    await ensureUserProfile(req.user);
+    const displayName = String(req.body?.profile?.display_name || '').trim().slice(0, 80);
+    if (!displayName) {
+      return res.status(422).json({ error: 'Display name is required' });
+    }
+    const ref = db.collection('users').doc(req.user.uid);
+    await ref.update({
+      display_name: displayName,
+      updatedAt: new Date().toISOString(),
+    });
+    const updated = await ref.get();
+    res.json({ profile: { id: updated.id, ...updated.data() } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/v1/issues', optionalAuth, async (req, res) => {
+  try {
+    const activeOnly = req.query.active_only === 'true';
+    const issues = await listIssuesForUser(req.user?.uid || null, activeOnly);
+    res.json({ issues });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/issues', requireAuth, async (req, res) => {
+  try {
+    const input = req.body?.issue || {};
+    const title = String(input.title || '').trim().slice(0, 120);
+    const leftLabel = String(input.left_label || '').trim().slice(0, 140);
+    const rightLabel = String(input.right_label || '').trim().slice(0, 140);
+    const defaultWeight = Number(input.default_weight || 5);
+
+    if (!title || !leftLabel || !rightLabel) {
+      return res.status(422).json({ error: 'Title, left anchor, and right anchor are required' });
+    }
+    if (!Number.isInteger(defaultWeight) || defaultWeight < 1 || defaultWeight > 10) {
+      return res.status(422).json({ error: 'Default weight must be an integer between 1 and 10' });
+    }
+
+    const existing = await listIssuesForUser(req.user.uid, false);
+    const nextPos = existing.reduce((m, i) => Math.max(m, i.position || 0), 0) + 1;
+    const now = new Date().toISOString();
+
+    const docData = {
+      slug: `${slugify(title)}-${crypto.randomBytes(2).toString('hex')}`,
+      title,
+      category: String(input.category || 'Policy').trim().slice(0, 60) || 'Policy',
+      summary: String(input.summary || '').trim().slice(0, 500),
+      left_label: leftLabel,
+      right_label: rightLabel,
+      default_weight: defaultWeight,
+      position: nextPos,
+      active: input.active !== false,
+      isDefault: false,
+      ownerId: req.user.uid,
+      source_attribution: String(input.source_attribution || 'Custom Issue').trim().slice(0, 120),
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const ref = await db.collection('issues').add(docData);
+    res.status(201).json({ issue: { id: ref.id, ...docData } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/v1/issues/:id', requireAuth, async (req, res) => {
+  try {
+    const ref = db.collection('issues').doc(req.params.id);
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).json({ error: 'Issue not found' });
+
+    const data = snap.data();
+    if (data.isDefault || data.ownerId !== req.user.uid) {
+      return res.status(403).json({
+        error: 'Built-in catalog issues are shared; adjust weights on the Rate tab or add a custom issue.',
+      });
+    }
+
+    const input = req.body?.issue || {};
+    const patch = { updatedAt: new Date().toISOString() };
+    if (typeof input.active === 'boolean') patch.active = input.active;
+    if (input.default_weight !== undefined) {
+      const w = Number(input.default_weight);
+      if (!Number.isInteger(w) || w < 1 || w > 10) {
+        return res.status(422).json({ error: 'Default weight must be between 1 and 10' });
+      }
+      patch.default_weight = w;
+    }
+    if (input.title) patch.title = String(input.title).trim().slice(0, 120);
+    if (input.summary !== undefined) patch.summary = String(input.summary).trim().slice(0, 500);
+
+    await ref.update(patch);
+    const updated = await ref.get();
+    res.json({ issue: { id: updated.id, ...updated.data() } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/v1/issues/:id', requireAuth, async (req, res) => {
+  try {
+    const ref = db.collection('issues').doc(req.params.id);
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).json({ error: 'Issue not found' });
+
+    const data = snap.data();
+    if (data.isDefault || data.ownerId !== req.user.uid) {
+      return res.status(403).json({ error: 'Only your own custom issues can be deleted' });
+    }
+    await ref.delete();
+    res.status(204).end();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/v1/assessments/current', requireAuth, async (req, res) => {
+  try {
+    const latest = await latestAssessmentForUser(req.user.uid);
+    res.json({ assessment: latest });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/v1/assessments', requireAuth, async (req, res) => {
+  try {
+    const snap = await db
+      .collection('assessments')
+      .where('ownerId', '==', req.user.uid)
+      .get();
+    const list = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => String(b.completed_at || '').localeCompare(String(a.completed_at || '')))
+      .slice(0, 20);
+    res.json({ assessments: list });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/assessments', requireAuth, async (req, res) => {
+  try {
+    await ensureUserProfile(req.user);
+    const body = req.body?.assessment || {};
+    const rawRatings = Array.isArray(body.ratings) ? body.ratings : [];
+    if (rawRatings.length === 0) {
+      return res.status(422).json({ error: 'At least one issue rating is required' });
+    }
+
+    const issues = await listIssuesForUser(req.user.uid, false);
+    const issuesById = new Map(issues.map((i) => [String(i.id), i]));
+
+    let weightedSum = 0;
+    let totalWeight = 0;
+    const computedRatings = [];
+
+    for (const r of rawRatings) {
+      const issue = issuesById.get(String(r.issue_id));
+      if (!issue) continue;
+      const scaleMax = Number(r.scale_max);
+      const rawScore = Number(r.raw_score);
+      const weight =
+        r.weight === undefined || r.weight === null ? issue.default_weight : Number(r.weight);
+
+      if (!Number.isInteger(weight) || weight < 0 || weight > 10) {
+        return res.status(422).json({ error: 'Weight must be an integer between 0 and 10' });
+      }
+
+      const norm = normalizeScore(rawScore, scaleMax);
+      weightedSum += norm * weight;
+      totalWeight += weight;
+
+      computedRatings.push({
+        issue_id: issue.id,
+        issue_title: issue.title,
+        issue_category: issue.category,
+        raw_score: rawScore,
+        scale_max: scaleMax,
+        normalized_score: norm,
+        spectrum_score: toSpectrum(norm),
+        weight,
+      });
+    }
+
+    if (computedRatings.length === 0) {
+      return res.status(422).json({ error: 'No valid issue ratings supplied' });
+    }
+
+    const totalNormalized =
+      totalWeight > 0 ? Number((weightedSum / totalWeight).toFixed(2)) : 50.0;
+
+    const finalRatings = computedRatings.map((item) => {
+      const share = totalWeight > 0 ? Number(((item.weight / totalWeight) * 100).toFixed(1)) : 0;
+      return {
+        ...item,
+        weight_share_pct: share,
+        weighted_contribution: Number(((item.normalized_score * share) / 100).toFixed(2)),
+      };
+    });
+
+    const now = new Date().toISOString();
+    const docData = {
+      ownerId: req.user.uid,
+      title: String(body.title || 'Political Issue Evaluation').trim().slice(0, 120),
+      total_normalized_score: totalNormalized,
+      spectrum_score: toSpectrum(totalNormalized),
+      leaning_label: leaningLabel(totalNormalized),
+      total_weight: totalWeight,
+      rated_count: finalRatings.length,
+      ratings: finalRatings,
+      completed_at: now,
+      created_at: now,
+    };
+
+    const ref = await db.collection('assessments').add(docData);
+    const saved = { id: ref.id, ...docData };
+    const alignments = await listMatchedCandidates(req.user.uid, saved);
+
+    res.status(201).json({ assessment: saved, candidate_alignments: alignments });
+  } catch (err) {
+    res.status(422).json({ error: err.message });
+  }
+});
+
+app.get('/api/v1/candidates', optionalAuth, async (req, res) => {
+  try {
+    const candidates = await listMatchedCandidates(req.user?.uid || null);
+    res.json({ candidates });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/candidates', requireAuth, async (req, res) => {
+  try {
+    const input = req.body?.candidate || {};
+    const name = String(input.name || '').trim().slice(0, 120);
+    if (!name) return res.status(422).json({ error: 'Candidate name is required' });
+
+    const positions = {};
+    for (const p of Array.isArray(input.positions) ? input.positions : []) {
+      const score = Number(p.normalized_score);
+      if (Number.isFinite(score) && score >= 0 && score <= 100) {
+        positions[String(p.issue_id)] = Number(score.toFixed(1));
+      }
+    }
+
+    const now = new Date().toISOString();
+    const docData = {
+      name,
+      affiliation_label:
+        String(input.affiliation_label || 'Independent / Custom').trim().slice(0, 80) ||
+        'Independent / Custom',
+      office: String(input.office || '').trim().slice(0, 80),
+      bio: String(input.bio || '').trim().slice(0, 600),
+      source_url: String(input.source_url || '').trim().slice(0, 300),
+      is_sample: false,
+      ownerId: req.user.uid,
+      positions,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const ref = await db.collection('candidate_profiles').add(docData);
+    const matched = (await listMatchedCandidates(req.user.uid)).find((c) => c.id === ref.id);
+    res.status(201).json({ candidate: matched || { id: ref.id, ...docData } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/v1/candidates/:id', requireAuth, async (req, res) => {
+  try {
+    const ref = db.collection('candidate_profiles').doc(req.params.id);
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).json({ error: 'Candidate not found' });
+    const data = snap.data();
+    if (data.is_sample || data.ownerId !== req.user.uid) {
+      return res.status(403).json({ error: 'Only your own custom candidates can be removed' });
+    }
+    await ref.delete();
+    res.status(204).end();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+async function serializeFriendGroup(doc, currentUid) {
+  const data = doc.data();
+  const memberIds = Array.isArray(data.memberIds) ? data.memberIds : [];
+
+  const members = await Promise.all(
+    memberIds.map(async (uid) => {
+      const [userSnap, latest] = await Promise.all([
+        db.collection('users').doc(uid).get(),
+        latestAssessmentForUser(uid),
+      ]);
+      const u = userSnap.exists ? userSnap.data() : { display_name: 'Member', share_code: '' };
+      return {
+        user_id: uid,
+        display_name: u.display_name || 'Member',
+        share_code: u.share_code || '',
+        is_current_user: uid === currentUid,
+        latest_normalized_score: latest ? latest.total_normalized_score : null,
+        leaning_label: latest ? latest.leaning_label : null,
+      };
+    })
+  );
+
+  const scored = members
+    .map((m) => m.latest_normalized_score)
+    .filter((s) => s !== null && s !== undefined);
+  const avg =
+    scored.length > 0
+      ? Number((scored.reduce((a, b) => a + b, 0) / scored.length).toFixed(1))
+      : null;
+
+  return {
+    id: doc.id,
+    name: data.name,
+    invite_code: data.invite_code,
+    member_count: members.length,
+    average_normalized_score: avg,
+    members,
+  };
+}
+
+app.get('/api/v1/friend_groups', requireAuth, async (req, res) => {
+  try {
+    const snap = await db
+      .collection('friend_groups')
+      .where('memberIds', 'array-contains', req.user.uid)
+      .get();
+
+    const groups = await Promise.all(
+      snap.docs.map((d) => serializeFriendGroup(d, req.user.uid))
+    );
+    res.json({ friend_groups: groups });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/friend_groups', requireAuth, async (req, res) => {
+  try {
+    await ensureUserProfile(req.user);
+    const name = String(req.body?.friend_group?.name || '').trim().slice(0, 80);
+    if (!name) return res.status(422).json({ error: 'Group name is required' });
+
+    const docData = {
+      name,
+      ownerId: req.user.uid,
+      invite_code: randomCode('GRP', 5),
+      memberIds: [req.user.uid],
+      createdAt: new Date().toISOString(),
+    };
+    const ref = await db.collection('friend_groups').add(docData);
+    const snap = await ref.get();
+    res.status(201).json({ friend_group: await serializeFriendGroup(snap, req.user.uid) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/friend_groups/join', requireAuth, async (req, res) => {
+  try {
+    await ensureUserProfile(req.user);
+    const code = String(req.body?.invite_code || '').trim().toUpperCase();
+    if (!code) return res.status(422).json({ error: 'Invite code is required' });
+
+    const snap = await db
+      .collection('friend_groups')
+      .where('invite_code', '==', code)
+      .limit(1)
+      .get();
+
+    if (snap.empty) {
+      return res.status(404).json({ error: 'No friend group found for that invite code' });
+    }
+
+    const groupRef = snap.docs[0].ref;
+    await groupRef.update({
+      memberIds: FieldValue.arrayUnion(req.user.uid),
+    });
+    const updated = await groupRef.get();
+    res.json({ friend_group: await serializeFriendGroup(updated, req.user.uid) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Serve built ReactJS frontend
+const distDir = path.join(__dirname, 'frontend', 'dist');
+app.use(express.static(distDir));
+app.get('/{*splat}', (req, res) => {
+  if (req.path.startsWith('/api/')) {
+    return res.status(404).json({ error: 'API route not found' });
+  }
+  res.sendFile(path.join(distDir, 'index.html'));
+});
+
+const port = Number(process.env.PORT) || 8080;
+const host = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
+
+app.listen(port, host, () => {
+  console.log(`Civic Compass listening on http://localhost:${port}`);
+});

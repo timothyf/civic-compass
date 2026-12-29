@@ -1,13 +1,24 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
   BarChart3,
   CheckCircle2,
   Compass,
-  SlidersHorizontal,
+  ExternalLink,
+  LogIn,
+  LogOut,
   Settings,
+  SlidersHorizontal,
   Users,
 } from 'lucide-react';
 import { api } from './api/client';
+import {
+  auth,
+  getStandaloneUrl,
+  signInWithGoogle,
+  signOutUser,
+  subscribeUserData,
+} from './firebase';
 import RateIssuesView from './components/RateIssuesView';
 import ScoreResultsView from './components/ScoreResultsView';
 import CandidateMatchView from './components/CandidateMatchView';
@@ -19,6 +30,9 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [toast, setToast] = useState(null);
+
+  const [authUser, setAuthUser] = useState(null);
+  const [authFallbackUrl, setAuthFallbackUrl] = useState(null);
 
   const [profile, setProfile] = useState(null);
   const [issues, setIssues] = useState([]);
@@ -35,10 +49,10 @@ export default function App() {
     setToast(message);
     setTimeout(() => {
       setToast((curr) => (curr === message ? null : curr));
-    }, 2800);
+    }, 3200);
   }, []);
 
-  const buildDraftRatings = useCallback((issueList, savedAssessment) => {
+  const buildDraftRatings = useCallback((issueList, savedAssessment, prevDraft = {}) => {
     const savedByIssue = {};
     for (const r of savedAssessment?.ratings || []) {
       savedByIssue[r.issue_id] = r;
@@ -48,6 +62,7 @@ export default function App() {
     for (const issue of issueList) {
       if (!issue.active) continue;
       const saved = savedByIssue[issue.id];
+      const existing = prevDraft[issue.id];
       nextDraft[issue.id] = saved
         ? {
             issue_id: issue.id,
@@ -55,7 +70,7 @@ export default function App() {
             scale_max: saved.scale_max,
             weight: saved.weight,
           }
-        : {
+        : existing || {
             issue_id: issue.id,
             raw_score: 3,
             scale_max: 5,
@@ -65,40 +80,107 @@ export default function App() {
     return nextDraft;
   }, []);
 
-  const loadAll = useCallback(async () => {
-    try {
-      setError(null);
-      const [profileRes, issuesRes, currentRes, historyRes, candidatesRes, groupsRes] =
-        await Promise.all([
-          api.getProfile(),
+  const loadData = useCallback(
+    async (user, preserveDraft = false) => {
+      try {
+        setError(null);
+        const [issuesRes, candidatesRes] = await Promise.all([
           api.getIssues(false),
-          api.getCurrentAssessment(),
-          api.getAssessments(),
           api.getCandidates(),
-          api.getFriendGroups(),
         ]);
 
-      const issueList = issuesRes.issues || [];
-      const currentAssessment = currentRes.assessment || null;
+        const issueList = issuesRes.issues || [];
+        setIssues(issueList);
+        setCandidates(candidatesRes.candidates || []);
 
-      setProfile(profileRes.profile);
-      setIssues(issueList);
-      setAssessment(currentAssessment);
-      setHistory(historyRes.assessments || []);
-      setCandidates(candidatesRes.candidates || []);
-      setFriendGroups(groupsRes.friend_groups || []);
-      setDraftRatings(buildDraftRatings(issueList, currentAssessment));
-      setHasUnsavedChanges(false);
-    } catch (err) {
-      setError(err.message || 'Could not reach the Ruby on Rails API server.');
-    } finally {
-      setLoading(false);
-    }
-  }, [buildDraftRatings]);
+        if (user) {
+          const [profileRes, currentRes, historyRes, groupsRes] = await Promise.all([
+            api.getProfile(),
+            api.getCurrentAssessment(),
+            api.getAssessments(),
+            api.getFriendGroups(),
+          ]);
+          const currentAssessment = currentRes.assessment || null;
+          setProfile(profileRes.profile);
+          setAssessment(currentAssessment);
+          setHistory(historyRes.assessments || []);
+          setFriendGroups(groupsRes.friend_groups || []);
+          setDraftRatings((prev) =>
+            preserveDraft
+              ? buildDraftRatings(issueList, null, prev)
+              : buildDraftRatings(issueList, currentAssessment)
+          );
+          if (!preserveDraft) setHasUnsavedChanges(false);
+        } else {
+          setProfile(null);
+          setAssessment(null);
+          setHistory([]);
+          setFriendGroups([]);
+          setDraftRatings((prev) => buildDraftRatings(issueList, null, prev));
+        }
+      } catch (err) {
+        setError(err.message || 'Unable to load evaluation data.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [buildDraftRatings]
+  );
 
   useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      setAuthUser(user);
+      if (user) setAuthFallbackUrl(null);
+      loadData(user, false);
+    });
+
+    const unsubLive = subscribeUserData(
+      (liveProfile) => {
+        if (liveProfile) setProfile((prev) => ({ ...(prev || {}), ...liveProfile }));
+      },
+      (liveAssessments) => {
+        if (liveAssessments.length > 0) {
+          setHistory(liveAssessments);
+          setAssessment(liveAssessments[0]);
+        }
+      }
+    );
+
+    return () => {
+      unsubAuth();
+      unsubLive();
+    };
+  }, [loadData]);
+
+  const ensureSignedIn = async () => {
+    if (auth.currentUser) return auth.currentUser;
+    const res = await signInWithGoogle();
+    if (res.redirected) return null;
+    if (res.user) {
+      setAuthFallbackUrl(null);
+      showToast(`Signed in as ${res.user.displayName || res.user.email}`);
+      return res.user;
+    }
+    if (res.needsExternalBrowser) {
+      setAuthFallbackUrl(res.standaloneUrl || getStandaloneUrl());
+      showToast('Open in a browser tab to complete Google Sign-In');
+    } else if (res.error) {
+      showToast(res.error);
+    }
+    return null;
+  };
+
+  const handleSignInClick = async () => {
+    const user = await ensureSignedIn();
+    if (user) {
+      await loadData(user, true);
+    }
+  };
+
+  const handleSignOutClick = async () => {
+    await signOutUser();
+    showToast('Signed out');
+  };
 
   const handleChangeRating = (issueId, updatedRating) => {
     setDraftRatings((prev) => ({
@@ -128,6 +210,9 @@ export default function App() {
   const handleSaveAssessment = async () => {
     setSaving(true);
     try {
+      const user = await ensureSignedIn();
+      if (!user) return;
+
       const ratingsPayload = Object.values(draftRatings);
       const res = await api.saveAssessment({
         title: 'Political Issue Evaluation',
@@ -153,31 +238,47 @@ export default function App() {
       );
       setActiveTab('score');
     } catch (err) {
-      showToast(err.message || 'Failed to save assessment');
+      showToast(err.message || 'Failed to save evaluation');
     } finally {
       setSaving(false);
     }
   };
 
   const handleCreateIssue = async (issueData) => {
+    const user = await ensureSignedIn();
+    if (!user) return;
     await api.createIssue(issueData);
-    await loadAll();
-    showToast('Added new configurable issue');
+    await loadData(user, true);
+    showToast('Added custom issue');
   };
 
   const handleUpdateIssue = async (id, patch) => {
-    await api.updateIssue(id, patch);
-    await loadAll();
-    showToast('Updated issue configuration');
+    const user = await ensureSignedIn();
+    if (!user) return;
+    try {
+      await api.updateIssue(id, patch);
+      await loadData(user, true);
+      showToast('Updated issue configuration');
+    } catch (err) {
+      showToast(err.message || 'Unable to update issue');
+    }
   };
 
   const handleDeleteIssue = async (id) => {
-    await api.deleteIssue(id);
-    await loadAll();
-    showToast('Removed issue');
+    const user = await ensureSignedIn();
+    if (!user) return;
+    try {
+      await api.deleteIssue(id);
+      await loadData(user, true);
+      showToast('Removed custom issue');
+    } catch (err) {
+      showToast(err.message || 'Unable to delete issue');
+    }
   };
 
   const handleCreateCandidate = async (candidateData) => {
+    const user = await ensureSignedIn();
+    if (!user) return;
     await api.createCandidate(candidateData);
     const candidatesRes = await api.getCandidates(assessment?.id);
     setCandidates(candidatesRes.candidates || []);
@@ -185,6 +286,8 @@ export default function App() {
   };
 
   const handleDeleteCandidate = async (id) => {
+    const user = await ensureSignedIn();
+    if (!user) return;
     await api.deleteCandidate(id);
     const candidatesRes = await api.getCandidates(assessment?.id);
     setCandidates(candidatesRes.candidates || []);
@@ -192,6 +295,8 @@ export default function App() {
   };
 
   const handleUpdateProfile = async (patch) => {
+    const user = await ensureSignedIn();
+    if (!user) return;
     const res = await api.updateProfile(patch);
     setProfile(res.profile);
     const groupsRes = await api.getFriendGroups();
@@ -200,10 +305,25 @@ export default function App() {
   };
 
   const handleCreateFriendGroup = async (groupData) => {
+    const user = await ensureSignedIn();
+    if (!user) return;
     await api.createFriendGroup(groupData);
     const groupsRes = await api.getFriendGroups();
     setFriendGroups(groupsRes.friend_groups || []);
     showToast('Created friend group with invite code');
+  };
+
+  const handleJoinFriendGroup = async (inviteCode) => {
+    const user = await ensureSignedIn();
+    if (!user) return;
+    try {
+      await api.joinFriendGroup(inviteCode);
+      const groupsRes = await api.getFriendGroups();
+      setFriendGroups(groupsRes.friend_groups || []);
+      showToast('Joined friend group');
+    } catch (err) {
+      showToast(err.message || 'Could not join group');
+    }
   };
 
   const savedScore = assessment?.total_normalized_score;
@@ -222,7 +342,6 @@ export default function App() {
   return (
     <div className="app-viewport">
       <div className="app-shell">
-        {/* Sticky Mobile App Header */}
         <header className="app-header">
           <div className="brand-lockup">
             <div className="brand-mark" aria-hidden="true">
@@ -234,24 +353,48 @@ export default function App() {
             </div>
           </div>
 
-          {savedScore !== null && savedScore !== undefined && (
-            <button
-              type="button"
-              id="header-score-chip"
-              className="header-score-chip"
-              onClick={() => setActiveTab('score')}
-              title="View your saved normalized score"
-            >
-              <span
-                className="chip-dot"
-                style={{ backgroundColor: chipDotColor }}
-              />
-              <span className="mono-stat">{Number(savedScore).toFixed(1)}</span>
-            </button>
-          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {savedScore !== null && savedScore !== undefined && (
+              <button
+                type="button"
+                id="header-score-chip"
+                className="header-score-chip"
+                onClick={() => setActiveTab('score')}
+                title="View your saved normalized score"
+              >
+                <span
+                  className="chip-dot"
+                  style={{ backgroundColor: chipDotColor }}
+                />
+                <span className="mono-stat">{Number(savedScore).toFixed(1)}</span>
+              </button>
+            )}
+
+            {authUser ? (
+              <button
+                type="button"
+                id="sign-out-btn"
+                className="header-score-chip"
+                onClick={handleSignOutClick}
+                title={`Signed in as ${authUser.email || authUser.displayName}`}
+              >
+                <LogOut size={13} />
+                <span>Sign out</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                id="sign-in-btn"
+                className="header-score-chip"
+                onClick={handleSignInClick}
+              >
+                <LogIn size={13} />
+                <span>Sign in</span>
+              </button>
+            )}
+          </div>
         </header>
 
-        {/* Toast Feedback */}
         {toast && (
           <div className="toast" role="status" aria-live="polite">
             <CheckCircle2 size={15} />
@@ -259,8 +402,24 @@ export default function App() {
           </div>
         )}
 
-        {/* Main Mobile Scroll Body */}
         <main className="app-main">
+          {authFallbackUrl && (
+            <div className="disclaimer-box" role="alert">
+              <ExternalLink size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+              <div>
+                Sign-in popups are blocked inside embedded frames.{' '}
+                <a
+                  href={authFallbackUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontWeight: 700, textDecoration: 'underline' }}
+                >
+                  Open in Browser to Sign In
+                </a>
+              </div>
+            </div>
+          )}
+
           {loading ? (
             <div className="card empty-state">Loading Civic Compass…</div>
           ) : error ? (
@@ -271,9 +430,9 @@ export default function App() {
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={loadAll}
+                onClick={() => loadData(authUser, false)}
               >
-                Retry Connection
+                Retry
               </button>
             </div>
           ) : (
@@ -312,19 +471,21 @@ export default function App() {
                 <SetupView
                   issues={issues}
                   profile={profile}
+                  authUser={authUser}
                   friendGroups={friendGroups}
+                  onSignIn={handleSignInClick}
                   onCreateIssue={handleCreateIssue}
                   onUpdateIssue={handleUpdateIssue}
                   onDeleteIssue={handleDeleteIssue}
                   onUpdateProfile={handleUpdateProfile}
                   onCreateFriendGroup={handleCreateFriendGroup}
+                  onJoinFriendGroup={handleJoinFriendGroup}
                 />
               )}
             </>
           )}
         </main>
 
-        {/* Native-Style Mobile Bottom Tab Bar */}
         <nav className="bottom-nav" aria-label="Primary navigation">
           <button
             type="button"

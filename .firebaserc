@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "virtual-idea-ktpdm",
+    "production": "virtual-idea-ktpdm"
+  }
+}

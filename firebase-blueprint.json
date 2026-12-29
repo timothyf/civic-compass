@@ -1,0 +1,252 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user display name and personal share code for future friend connections.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth user UID",
+          "maxLength": 128
+        },
+        "display_name": {
+          "type": "string",
+          "description": "User display name",
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address",
+          "maxLength": 160
+        },
+        "share_code": {
+          "type": "string",
+          "description": "Unique share code for connecting with friends",
+          "maxLength": 16,
+          "pattern": "^CC-[A-Z0-9]{6}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp when created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp when last updated"
+        }
+      },
+      "required": ["uid", "display_name", "share_code", "createdAt", "updatedAt"]
+    },
+    "Issue": {
+      "title": "Political Issue",
+      "description": "Configurable political policy issue with Left and Right anchors and default weight.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "type": "string",
+          "description": "URL-safe identifier",
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "description": "Issue title",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Policy category",
+          "maxLength": 60
+        },
+        "summary": {
+          "type": "string",
+          "description": "Neutral policy description",
+          "maxLength": 500
+        },
+        "left_label": {
+          "type": "string",
+          "description": "Left-spectrum anchor label",
+          "maxLength": 140
+        },
+        "right_label": {
+          "type": "string",
+          "description": "Right-spectrum anchor label",
+          "maxLength": 140
+        },
+        "default_weight": {
+          "type": "integer",
+          "description": "Default weight from 1 to 10"
+        },
+        "position": {
+          "type": "integer",
+          "description": "Display order"
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether issue is active in evaluations"
+        },
+        "isDefault": {
+          "type": "boolean",
+          "description": "True for built-in Pew-sourced catalog issues"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner UID for user-created custom issues, or empty for default issues",
+          "maxLength": 128
+        },
+        "source_attribution": {
+          "type": "string",
+          "description": "Source attribution text",
+          "maxLength": 120
+        }
+      },
+      "required": ["slug", "title", "category", "left_label", "right_label", "default_weight", "position", "active", "isDefault"]
+    },
+    "Assessment": {
+      "title": "Political Evaluation Assessment",
+      "description": "Saved user evaluation containing per-issue 1-5/1-10 ratings, normalized scores, weights, and composite totals.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "description": "Assessment title",
+          "maxLength": 120
+        },
+        "total_normalized_score": {
+          "type": "number",
+          "description": "Weighted average score on common 0-100 scale"
+        },
+        "spectrum_score": {
+          "type": "number",
+          "description": "Signed Left-to-Right score on -100 to +100 scale"
+        },
+        "leaning_label": {
+          "type": "string",
+          "description": "Neutral leaning classification label",
+          "maxLength": 60
+        },
+        "total_weight": {
+          "type": "integer",
+          "description": "Sum of all issue weights"
+        },
+        "rated_count": {
+          "type": "integer",
+          "description": "Count of rated issues"
+        },
+        "ratings": {
+          "type": "array",
+          "description": "Normalized per-issue rating entries"
+        },
+        "completed_at": {
+          "type": "string",
+          "description": "ISO timestamp when saved"
+        }
+      },
+      "required": ["ownerId", "title", "total_normalized_score", "spectrum_score", "leaning_label", "total_weight", "rated_count", "ratings", "completed_at"]
+    },
+    "CandidateProfile": {
+      "title": "Candidate or Platform Profile",
+      "description": "Configurable candidate or illustrative platform template with normalized positions per issue.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Candidate or platform name",
+          "maxLength": 120
+        },
+        "affiliation_label": {
+          "type": "string",
+          "description": "Party or ideological archetype label",
+          "maxLength": 80
+        },
+        "office": {
+          "type": "string",
+          "description": "Office or template label",
+          "maxLength": 80
+        },
+        "bio": {
+          "type": "string",
+          "description": "Factual platform summary",
+          "maxLength": 600
+        },
+        "source_url": {
+          "type": "string",
+          "description": "Optional verification URL",
+          "maxLength": 300
+        },
+        "is_sample": {
+          "type": "boolean",
+          "description": "True for built-in illustrative templates"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner UID for user-added candidates, or empty for sample templates",
+          "maxLength": 128
+        },
+        "positions": {
+          "type": "object",
+          "description": "Map of issueId to normalized score 0-100"
+        }
+      },
+      "required": ["name", "affiliation_label", "is_sample", "positions"]
+    },
+    "FriendGroup": {
+      "title": "Friend Group",
+      "description": "Group of authenticated friends comparing normalized political spectrum scores.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Group display name",
+          "maxLength": 80
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Creator Firebase Auth UID",
+          "maxLength": 128
+        },
+        "invite_code": {
+          "type": "string",
+          "description": "Shareable invite code",
+          "maxLength": 16,
+          "pattern": "^GRP-[A-Z0-9]{5}$"
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "List of member Firebase Auth UIDs"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp when created"
+        }
+      },
+      "required": ["name", "ownerId", "invite_code", "memberIds", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Owner-scoped user profile and friend share code"
+    },
+    "/issues/{issueId}": {
+      "schema": "Issue",
+      "description": "Default Pew-sourced issues and user-created configurable political issues"
+    },
+    "/assessments/{assessmentId}": {
+      "schema": "Assessment",
+      "description": "Owner-scoped saved assessments with normalized scores and weighted totals"
+    },
+    "/candidate_profiles/{profileId}": {
+      "schema": "CandidateProfile",
+      "description": "Illustrative platform templates and user-configured candidate profiles"
+    },
+    "/friend_groups/{groupId}": {
+      "schema": "FriendGroup",
+      "description": "Member-scoped friend groups for comparing normalized scores"
+    }
+  }
+}

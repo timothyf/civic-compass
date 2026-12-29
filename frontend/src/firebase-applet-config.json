@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyDUqLURZemgt5q-J4Q-FFrng_rU7bgaLjE",
+  "appId": "1:1035540325314:web:cde48f7abbd4f3aaca6c5b",
+  "authDomain": "virtual-idea-ktpdm.firebaseapp.com",
+  "messagingSenderId": "1035540325314",
+  "projectId": "virtual-idea-ktpdm",
+  "projectNumber": "1035540325314",
+  "storageBucket": "virtual-idea-ktpdm.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "civic-compass-db"
+}
