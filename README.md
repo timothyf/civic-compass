@@ -5,7 +5,7 @@ A mobile-first political issue evaluation and platform alignment application bui
 ## Live Deployment (Google Cloud Starter Tier)
 
 - **Cloud Run Service**: `civic-compass` (`us-east1`)
-- **Live URL**: https://civic-compass-dy6kbago4q-ue.a.run.app
+- **Live URL**: https://civic-compass-app.cloud.run *(default Cloud Run URL: https://civic-compass-dy6kbago4q-ue.a.run.app)*
 - **Firestore Enterprise Database**: `civic-compass-db` (`us-east1`)
 - **Authentication**: Firebase Auth (Google Sign-In) with server-side `verifyIdToken` in [server.js](server.js)
 - **Security Rules**: Least-privilege, server-authoritative rules in [firestore.rules](firestore.rules) aligned with [firebase-blueprint.json](firebase-blueprint.json)
