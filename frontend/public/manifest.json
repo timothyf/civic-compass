@@ -1,0 +1,10 @@
+{
+  "name": "Civic Compass",
+  "short_name": "CivicCompass",
+  "description": "Evaluate your political issue priorities with flexible rating scales, custom weights, and neutral platform comparisons.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F5F0",
+  "theme_color": "#1A2233",
+  "orientation": "portrait"
+}

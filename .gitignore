@@ -1,0 +1,19 @@
+# Dependencies & build artifacts
+frontend/node_modules/
+frontend/dist/
+backend/vendor/bundle/
+
+# Rails local runtime, logs, and databases
+backend/log/*
+!backend/log/.keep
+backend/tmp/*
+!backend/tmp/.keep
+backend/storage/*.sqlite3
+backend/storage/*.sqlite3-*
+backend/config/master.key
+
+# Environment & OS files
+.env
+.env.local
+.DS_Store
+*.swp
