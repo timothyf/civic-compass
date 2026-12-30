@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Copy,
   Check,
+  Eye,
+  EyeOff,
   LogIn,
   Pencil,
   Plus,
@@ -9,8 +11,6 @@ import {
   Trash2,
   Users,
   Sliders,
-  ToggleLeft,
-  ToggleRight,
   X,
 } from 'lucide-react';
 import SpectrumMeter from './SpectrumMeter';
@@ -31,6 +31,7 @@ export default function SetupView({
   onJoinFriendGroup,
 }) {
   const [subTab, setSubTab] = useState(isAdmin ? 'issues' : 'friends');
+  const [visibilityFilter, setVisibilityFilter] = useState('all');
   const [showNewIssue, setShowNewIssue] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editDraft, setEditDraft] = useState(null);
@@ -58,6 +59,18 @@ export default function SetupView({
   useEffect(() => {
     setSubTab(isAdmin ? 'issues' : 'friends');
   }, [isAdmin]);
+
+  const visibleCount = useMemo(
+    () => issues.filter((i) => i.active).length,
+    [issues]
+  );
+  const hiddenCount = issues.length - visibleCount;
+
+  const filteredIssues = useMemo(() => {
+    if (visibilityFilter === 'visible') return issues.filter((i) => i.active);
+    if (visibilityFilter === 'hidden') return issues.filter((i) => !i.active);
+    return issues;
+  }, [issues, visibilityFilter]);
 
   const handleCopyCode = async () => {
     if (!profile?.share_code) return;
@@ -160,7 +173,7 @@ export default function SetupView({
         <h2>{isAdmin ? 'Admin & Social' : 'Profile & Friends'}</h2>
         <p>
           {isAdmin
-            ? 'Manage the political issues scored by all users, or compare scores across private friend groups.'
+            ? 'Manage which political issues are visible to users, edit wording or default weights, or compare scores in friend groups.'
             : 'Manage your display name and share code, or create and join private friend groups to compare scores.'}
         </p>
       </div>
@@ -208,8 +221,9 @@ export default function SetupView({
           >
             <ShieldCheck size={16} style={{ flexShrink: 0 }} />
             <span>
-              <strong>Admin mode active</strong> — changes here update the
-              evaluation issues for all users.
+              <strong>Admin mode active</strong> — toggle any issue{' '}
+              <strong>Visible</strong> or <strong>Hidden</strong> to control
+              what regular users see and rate.
             </span>
           </div>
 
@@ -218,11 +232,37 @@ export default function SetupView({
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
+              gap: 8,
+              flexWrap: 'wrap',
             }}
           >
-            <span className="mono-stat">
-              {issues.filter((i) => i.active).length} active / {issues.length} total
-            </span>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {[
+                { key: 'all', label: `All (${issues.length})` },
+                { key: 'visible', label: `Visible (${visibleCount})` },
+                { key: 'hidden', label: `Hidden (${hiddenCount})` },
+              ].map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  id={`admin-filter-${opt.key}`}
+                  className={`scale-toggle-btn ${
+                    visibilityFilter === opt.key ? 'active' : ''
+                  }`}
+                  style={{
+                    border: '1px solid var(--border-hairline)',
+                    background:
+                      visibilityFilter === opt.key
+                        ? 'var(--accent-ink)'
+                        : 'var(--bg-surface)',
+                  }}
+                  onClick={() => setVisibilityFilter(opt.key)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
               id="toggle-new-issue-btn"
@@ -356,261 +396,324 @@ export default function SetupView({
             </form>
           )}
 
-          {issues.map((issue) => {
-            const isEditing = editingId === issue.id && editDraft;
+          {filteredIssues.length === 0 ? (
+            <div className="card empty-state">
+              No {visibilityFilter} issues found.
+            </div>
+          ) : (
+            filteredIssues.map((issue) => {
+              const isEditing = editingId === issue.id && editDraft;
 
-            if (isEditing) {
+              if (isEditing) {
+                return (
+                  <form
+                    key={issue.id}
+                    className="card form-stack"
+                    onSubmit={handleSaveEdit}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <h3 style={{ margin: 0, fontSize: '0.95rem' }}>
+                        Edit Issue
+                      </h3>
+                      <button
+                        type="button"
+                        className="expand-btn"
+                        onClick={() => {
+                          setEditingId(null);
+                          setEditDraft(null);
+                        }}
+                      >
+                        <X size={15} />
+                        Cancel
+                      </button>
+                    </div>
+
+                    <label
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        fontSize: '0.8rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editDraft.active)}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            active: e.target.checked,
+                          })
+                        }
+                      />
+                      Visible to users
+                    </label>
+
+                    <div className="field-row-2">
+                      <div className="field">
+                        <label>Title</label>
+                        <input
+                          className="input"
+                          required
+                          value={editDraft.title}
+                          onChange={(e) =>
+                            setEditDraft({ ...editDraft, title: e.target.value })
+                          }
+                        />
+                      </div>
+                      <div className="field">
+                        <label>Category</label>
+                        <input
+                          className="input"
+                          required
+                          value={editDraft.category}
+                          onChange={(e) =>
+                            setEditDraft({
+                              ...editDraft,
+                              category: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="field">
+                      <label>Neutral Description</label>
+                      <textarea
+                        className="textarea"
+                        value={editDraft.summary}
+                        onChange={(e) =>
+                          setEditDraft({ ...editDraft, summary: e.target.value })
+                        }
+                      />
+                    </div>
+
+                    <div className="field-row-2">
+                      <div className="field">
+                        <label>Left Anchor (1)</label>
+                        <input
+                          className="input"
+                          required
+                          value={editDraft.left_label}
+                          onChange={(e) =>
+                            setEditDraft({
+                              ...editDraft,
+                              left_label: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="field">
+                        <label>Right Anchor (5 / 10)</label>
+                        <input
+                          className="input"
+                          required
+                          value={editDraft.right_label}
+                          onChange={(e) =>
+                            setEditDraft({
+                              ...editDraft,
+                              right_label: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="field-row-2">
+                      <div className="field">
+                        <label>Display Order</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={999}
+                          className="input"
+                          value={editDraft.position}
+                          onChange={(e) =>
+                            setEditDraft({
+                              ...editDraft,
+                              position: Number(e.target.value),
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="field">
+                        <label>Source Attribution</label>
+                        <input
+                          className="input"
+                          value={editDraft.source_attribution}
+                          onChange={(e) =>
+                            setEditDraft({
+                              ...editDraft,
+                              source_attribution: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="field">
+                      <label>
+                        Default Weight ({editDraft.default_weight} / 10)
+                      </label>
+                      <input
+                        type="range"
+                        min={1}
+                        max={10}
+                        value={editDraft.default_weight}
+                        className="weight-slider"
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            default_weight: Number(e.target.value),
+                          })
+                        }
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="btn btn-primary btn-sm"
+                      disabled={savingEdit}
+                    >
+                      {savingEdit ? 'Saving…' : 'Save Changes'}
+                    </button>
+                  </form>
+                );
+              }
+
               return (
-                <form
+                <div
                   key={issue.id}
-                  className="card form-stack"
-                  onSubmit={handleSaveEdit}
+                  className="card"
+                  style={{ opacity: issue.active ? 1 : 0.65 }}
                 >
                   <div
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
-                      alignItems: 'center',
+                      alignItems: 'flex-start',
+                      gap: 10,
                     }}
                   >
-                    <h3 style={{ margin: 0, fontSize: '0.95rem' }}>
-                      Edit Issue
-                    </h3>
-                    <button
-                      type="button"
-                      className="expand-btn"
-                      onClick={() => {
-                        setEditingId(null);
-                        setEditDraft(null);
+                    <div>
+                      <span className="issue-category">
+                        #{issue.position} · {issue.category}
+                      </span>
+                      <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>
+                        {issue.title}
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        flexShrink: 0,
                       }}
                     >
-                      <X size={15} />
-                      Cancel
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        id={`toggle-visibility-${issue.id}`}
+                        role="switch"
+                        aria-checked={Boolean(issue.active)}
+                        title={
+                          issue.active
+                            ? 'Hide issue from users'
+                            : 'Show issue to users'
+                        }
+                        onClick={() =>
+                          onUpdateIssue(issue.id, { active: !issue.active })
+                        }
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          padding: '5px 10px',
+                          borderRadius: '999px',
+                          border: issue.active
+                            ? '1px solid rgba(35, 108, 78, 0.3)'
+                            : '1px solid var(--border-strong)',
+                          background: issue.active
+                            ? 'var(--success-soft)'
+                            : 'var(--bg-subtle)',
+                          color: issue.active
+                            ? 'var(--success)'
+                            : 'var(--ink-muted)',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {issue.active ? <Eye size={13} /> : <EyeOff size={13} />}
+                        {issue.active ? 'Visible' : 'Hidden'}
+                      </button>
 
-                  <div className="field-row-2">
-                    <div className="field">
-                      <label>Title</label>
-                      <input
-                        className="input"
-                        required
-                        value={editDraft.title}
-                        onChange={(e) =>
-                          setEditDraft({ ...editDraft, title: e.target.value })
-                        }
-                      />
-                    </div>
-                    <div className="field">
-                      <label>Category</label>
-                      <input
-                        className="input"
-                        required
-                        value={editDraft.category}
-                        onChange={(e) =>
-                          setEditDraft({ ...editDraft, category: e.target.value })
-                        }
-                      />
-                    </div>
-                  </div>
+                      <button
+                        type="button"
+                        className="expand-btn"
+                        title={`Edit ${issue.title}`}
+                        onClick={() => startEditing(issue)}
+                      >
+                        <Pencil size={15} />
+                      </button>
 
-                  <div className="field">
-                    <label>Neutral Description</label>
-                    <textarea
-                      className="textarea"
-                      value={editDraft.summary}
-                      onChange={(e) =>
-                        setEditDraft({ ...editDraft, summary: e.target.value })
-                      }
-                    />
-                  </div>
-
-                  <div className="field-row-2">
-                    <div className="field">
-                      <label>Left Anchor (1)</label>
-                      <input
-                        className="input"
-                        required
-                        value={editDraft.left_label}
-                        onChange={(e) =>
-                          setEditDraft({
-                            ...editDraft,
-                            left_label: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                    <div className="field">
-                      <label>Right Anchor (5 / 10)</label>
-                      <input
-                        className="input"
-                        required
-                        value={editDraft.right_label}
-                        onChange={(e) =>
-                          setEditDraft({
-                            ...editDraft,
-                            right_label: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
-
-                  <div className="field-row-2">
-                    <div className="field">
-                      <label>Display Order</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={999}
-                        className="input"
-                        value={editDraft.position}
-                        onChange={(e) =>
-                          setEditDraft({
-                            ...editDraft,
-                            position: Number(e.target.value),
-                          })
-                        }
-                      />
-                    </div>
-                    <div className="field">
-                      <label>Source Attribution</label>
-                      <input
-                        className="input"
-                        value={editDraft.source_attribution}
-                        onChange={(e) =>
-                          setEditDraft({
-                            ...editDraft,
-                            source_attribution: e.target.value,
-                          })
-                        }
-                      />
+                      {confirmDeleteId === issue.id ? (
+                        <button
+                          type="button"
+                          className="btn btn-danger-ghost"
+                          style={{
+                            fontWeight: 700,
+                            background: 'var(--right-soft)',
+                          }}
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            onDeleteIssue(issue.id);
+                          }}
+                        >
+                          Confirm?
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-danger-ghost"
+                          aria-label={`Delete ${issue.title}`}
+                          onClick={() => setConfirmDeleteId(issue.id)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  <div className="field">
-                    <label>
-                      Default Weight ({editDraft.default_weight} / 10)
-                    </label>
+                  <div className="weight-row" style={{ marginTop: 10 }}>
+                    <span className="weight-label">Default Weight</span>
                     <input
                       type="range"
                       min={1}
                       max={10}
-                      value={editDraft.default_weight}
+                      value={issue.default_weight}
                       className="weight-slider"
                       onChange={(e) =>
-                        setEditDraft({
-                          ...editDraft,
+                        onUpdateIssue(issue.id, {
                           default_weight: Number(e.target.value),
                         })
                       }
                     />
+                    <span className="weight-badge">{issue.default_weight}×</span>
                   </div>
-
-                  <button
-                    type="submit"
-                    className="btn btn-primary btn-sm"
-                    disabled={savingEdit}
-                  >
-                    {savingEdit ? 'Saving…' : 'Save Changes'}
-                  </button>
-                </form>
+                </div>
               );
-            }
-
-            return (
-              <div
-                key={issue.id}
-                className="card"
-                style={{ opacity: issue.active ? 1 : 0.62 }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    gap: 10,
-                  }}
-                >
-                  <div>
-                    <span className="issue-category">
-                      #{issue.position} · {issue.category}
-                    </span>
-                    <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>
-                      {issue.title}
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <button
-                      type="button"
-                      className="expand-btn"
-                      title={`Edit ${issue.title}`}
-                      onClick={() => startEditing(issue)}
-                    >
-                      <Pencil size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      className="expand-btn"
-                      title={issue.active ? 'Hide issue' : 'Show issue'}
-                      onClick={() =>
-                        onUpdateIssue(issue.id, { active: !issue.active })
-                      }
-                    >
-                      {issue.active ? (
-                        <ToggleRight size={22} color="var(--success)" />
-                      ) : (
-                        <ToggleLeft size={22} color="var(--ink-muted)" />
-                      )}
-                    </button>
-                    {confirmDeleteId === issue.id ? (
-                      <button
-                        type="button"
-                        className="btn btn-danger-ghost"
-                        style={{
-                          fontWeight: 700,
-                          background: 'var(--right-soft)',
-                        }}
-                        onClick={() => {
-                          setConfirmDeleteId(null);
-                          onDeleteIssue(issue.id);
-                        }}
-                      >
-                        Confirm?
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-danger-ghost"
-                        aria-label={`Delete ${issue.title}`}
-                        onClick={() => setConfirmDeleteId(issue.id)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="weight-row" style={{ marginTop: 10 }}>
-                  <span className="weight-label">Default Weight</span>
-                  <input
-                    type="range"
-                    min={1}
-                    max={10}
-                    value={issue.default_weight}
-                    className="weight-slider"
-                    onChange={(e) =>
-                      onUpdateIssue(issue.id, {
-                        default_weight: Number(e.target.value),
-                      })
-                    }
-                  />
-                  <span className="weight-badge">{issue.default_weight}×</span>
-                </div>
-              </div>
-            );
-          })}
+            })
+          )}
         </>
       ) : !authUser ? (
         <section className="card empty-state form-stack">

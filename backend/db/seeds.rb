@@ -119,6 +119,116 @@ ActiveRecord::Base.transaction do
       default_weight: 5,
       position: 10,
       source_attribution: "Pew Research Center (2025–2026)"
+    },
+    {
+      slug: "corporate-high-earner-taxes",
+      title: "Corporate & High-Earner Taxes",
+      category: "Economic",
+      summary: "Raising tax rates on corporations and higher-income households versus keeping top rates lower to encourage private investment.",
+      left_label: "Higher corporate & top-bracket taxes",
+      right_label: "Lower corporate & top-bracket tax rates",
+      default_weight: 8,
+      position: 11,
+      source_attribution: "Pew Research Center (Economic Policy)"
+    },
+    {
+      slug: "trade-tariffs",
+      title: "Trade & Tariffs",
+      category: "Economic",
+      summary: "Maintaining lower tariffs and multilateral trade agreements versus using higher tariffs to protect domestic industry and workers.",
+      left_label: "Lower tariffs & multilateral trade agreements",
+      right_label: "Higher tariffs to protect domestic production",
+      default_weight: 7,
+      position: 12,
+      source_attribution: "Pew Research Center (Apr 2025)"
+    },
+    {
+      slug: "labor-unions-wages",
+      title: "Labor Unions & Minimum Wage",
+      category: "Economic",
+      summary: "Strengthening collective bargaining protections and raising the federal minimum wage versus favoring right-to-work rules and market-set wages.",
+      left_label: "Stronger union protections & higher minimum wage",
+      right_label: "Right-to-work policies & market-set wages",
+      default_weight: 6,
+      position: 13,
+      source_attribution: "Pew Research Center (Feb 2024)"
+    },
+    {
+      slug: "social-security-medicare",
+      title: "Social Security & Medicare",
+      category: "Health",
+      summary: "Preserving or expanding benefits funded through higher payroll or top-earner taxes versus structural reforms and spending restraint.",
+      left_label: "Protect & expand benefits via higher revenue",
+      right_label: "Structural reforms & long-term spending restraint",
+      default_weight: 8,
+      position: 14,
+      source_attribution: "Pew Research Center (Dec 2025)"
+    },
+    {
+      slug: "student-loans-higher-ed",
+      title: "Higher Education & Student Loans",
+      category: "Education",
+      summary: "Expanding federal student debt relief and public college subsidies versus limiting loan forgiveness and emphasizing borrower repayment.",
+      left_label: "Expanded student debt relief & tuition aid",
+      right_label: "Limit federal forgiveness & emphasize repayment",
+      default_weight: 6,
+      position: 15,
+      source_attribution: "Pew Research Center / Pew (Dec 2024)"
+    },
+    {
+      slug: "k12-school-choice",
+      title: "K–12 Education & School Choice",
+      category: "Education",
+      summary: "Directing public funding primarily to traditional public schools versus expanding private-school vouchers and parental choice programs.",
+      left_label: "Prioritize traditional public school funding",
+      right_label: "Expand school vouchers & parental choice",
+      default_weight: 6,
+      position: 16,
+      source_attribution: "Pew Research Center (Education Policy)"
+    },
+    {
+      slug: "dei-policy",
+      title: "Diversity, Equity & Inclusion (DEI)",
+      category: "Social",
+      summary: "Supporting institutional DEI programs to address disparities versus ending DEI mandates in favor of colorblind merit standards.",
+      left_label: "Support institutional DEI initiatives",
+      right_label: "End DEI mandates for colorblind merit rules",
+      default_weight: 6,
+      position: 17,
+      source_attribution: "Pew Research Center (Apr 2025)"
+    },
+    {
+      slug: "lgbtq-gender-policy",
+      title: "LGBTQ+ & Gender Policy",
+      category: "Social",
+      summary: "Expanding federal nondiscrimination protections and gender-affirming policies versus prioritizing religious liberty exemptions and sex-based legal distinctions.",
+      left_label: "Broad federal LGBTQ+ & gender protections",
+      right_label: "Religious exemptions & sex-based legal standards",
+      default_weight: 6,
+      position: 18,
+      source_attribution: "Pew Research Center (2025–2026)"
+    },
+    {
+      slug: "supreme-court-judiciary",
+      title: "Supreme Court & Judicial Role",
+      category: "Governance",
+      summary: "Supporting judicial reforms such as term limits and evolving constitutional interpretation versus preserving current Court structure and originalist interpretation.",
+      left_label: "Court reforms & living constitutionalism",
+      right_label: "Preserve Court structure & originalism",
+      default_weight: 6,
+      position: 19,
+      source_attribution: "Pew Research Center (Jul 2026)"
+    },
+    {
+      slug: "ai-tech-regulation",
+      title: "AI & Technology Regulation",
+      category: "Technology",
+      summary: "Enacting stronger federal safeguards on AI safety, worker displacement, and platform power versus lighter-touch regulation to accelerate innovation.",
+      left_label: "Stronger federal AI & platform safeguards",
+      right_label: "Lighter-touch regulation to speed innovation",
+      default_weight: 5,
+      position: 20,
+      source_attribution: "Pew Research Center (2025–2026)"
     }
   ]
 
@@ -149,7 +259,17 @@ ActiveRecord::Base.transaction do
         "reproductive-policy" => 10,
         "social-safety-net" => 15,
         "voting-election-policy" => 15,
-        "foreign-policy-aid" => 25
+        "foreign-policy-aid" => 25,
+        "corporate-high-earner-taxes" => 10,
+        "trade-tariffs" => 35,
+        "labor-unions-wages" => 10,
+        "social-security-medicare" => 12,
+        "student-loans-higher-ed" => 12,
+        "k12-school-choice" => 15,
+        "dei-policy" => 12,
+        "lgbtq-gender-policy" => 10,
+        "supreme-court-judiciary" => 15,
+        "ai-tech-regulation" => 18
       }
     },
     {
@@ -168,7 +288,17 @@ ActiveRecord::Base.transaction do
         "reproductive-policy" => 25,
         "social-safety-net" => 35,
         "voting-election-policy" => 30,
-        "foreign-policy-aid" => 32
+        "foreign-policy-aid" => 32,
+        "corporate-high-earner-taxes" => 30,
+        "trade-tariffs" => 38,
+        "labor-unions-wages" => 28,
+        "social-security-medicare" => 30,
+        "student-loans-higher-ed" => 35,
+        "k12-school-choice" => 35,
+        "dei-policy" => 35,
+        "lgbtq-gender-policy" => 28,
+        "supreme-court-judiciary" => 35,
+        "ai-tech-regulation" => 36
       }
     },
     {
@@ -187,7 +317,17 @@ ActiveRecord::Base.transaction do
         "reproductive-policy" => 58,
         "social-safety-net" => 66,
         "voting-election-policy" => 68,
-        "foreign-policy-aid" => 55
+        "foreign-policy-aid" => 55,
+        "corporate-high-earner-taxes" => 74,
+        "trade-tariffs" => 60,
+        "labor-unions-wages" => 68,
+        "social-security-medicare" => 62,
+        "student-loans-higher-ed" => 72,
+        "k12-school-choice" => 72,
+        "dei-policy" => 72,
+        "lgbtq-gender-policy" => 62,
+        "supreme-court-judiciary" => 70,
+        "ai-tech-regulation" => 68
       }
     },
     {
@@ -206,7 +346,17 @@ ActiveRecord::Base.transaction do
         "reproductive-policy" => 86,
         "social-safety-net" => 85,
         "voting-election-policy" => 86,
-        "foreign-policy-aid" => 78
+        "foreign-policy-aid" => 78,
+        "corporate-high-earner-taxes" => 90,
+        "trade-tariffs" => 82,
+        "labor-unions-wages" => 88,
+        "social-security-medicare" => 78,
+        "student-loans-higher-ed" => 90,
+        "k12-school-choice" => 90,
+        "dei-policy" => 92,
+        "lgbtq-gender-policy" => 88,
+        "supreme-court-judiciary" => 88,
+        "ai-tech-regulation" => 84
       }
     }
   ]

@@ -183,6 +183,176 @@ const DEFAULT_ISSUES = [
     ownerId: '',
     source_attribution: 'Pew Research Center (2025–2026)',
   },
+  {
+    id: 'default-corporate-high-earner-taxes',
+    slug: 'corporate-high-earner-taxes',
+    title: 'Corporate & High-Earner Taxes',
+    category: 'Economic',
+    summary:
+      'Raising tax rates on corporations and higher-income households versus keeping top rates lower to encourage private investment.',
+    left_label: 'Higher corporate & top-bracket taxes',
+    right_label: 'Lower corporate & top-bracket tax rates',
+    default_weight: 8,
+    position: 11,
+    active: true,
+    isDefault: true,
+    seedBatch: 2,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (Economic Policy)',
+  },
+  {
+    id: 'default-trade-tariffs',
+    slug: 'trade-tariffs',
+    title: 'Trade & Tariffs',
+    category: 'Economic',
+    summary:
+      'Maintaining lower tariffs and multilateral trade agreements versus using higher tariffs to protect domestic industry and workers.',
+    left_label: 'Lower tariffs & multilateral trade agreements',
+    right_label: 'Higher tariffs to protect domestic production',
+    default_weight: 7,
+    position: 12,
+    active: true,
+    isDefault: true,
+    seedBatch: 2,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (Apr 2025)',
+  },
+  {
+    id: 'default-labor-unions-wages',
+    slug: 'labor-unions-wages',
+    title: 'Labor Unions & Minimum Wage',
+    category: 'Economic',
+    summary:
+      'Strengthening collective bargaining protections and raising the federal minimum wage versus favoring right-to-work rules and market-set wages.',
+    left_label: 'Stronger union protections & higher minimum wage',
+    right_label: 'Right-to-work policies & market-set wages',
+    default_weight: 6,
+    position: 13,
+    active: true,
+    isDefault: true,
+    seedBatch: 2,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (Feb 2024)',
+  },
+  {
+    id: 'default-social-security-medicare',
+    slug: 'social-security-medicare',
+    title: 'Social Security & Medicare',
+    category: 'Health',
+    summary:
+      'Preserving or expanding benefits funded through higher payroll or top-earner taxes versus structural reforms and spending restraint.',
+    left_label: 'Protect & expand benefits via higher revenue',
+    right_label: 'Structural reforms & long-term spending restraint',
+    default_weight: 8,
+    position: 14,
+    active: true,
+    isDefault: true,
+    seedBatch: 2,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (Dec 2025)',
+  },
+  {
+    id: 'default-student-loans-higher-ed',
+    slug: 'student-loans-higher-ed',
+    title: 'Higher Education & Student Loans',
+    category: 'Education',
+    summary:
+      'Expanding federal student debt relief and public college subsidies versus limiting loan forgiveness and emphasizing borrower repayment.',
+    left_label: 'Expanded student debt relief & tuition aid',
+    right_label: 'Limit federal forgiveness & emphasize repayment',
+    default_weight: 6,
+    position: 15,
+    active: true,
+    isDefault: true,
+    seedBatch: 2,
+    ownerId: '',
+    source_attribution: 'Pew Research Center / Pew (Dec 2024)',
+  },
+  {
+    id: 'default-k12-school-choice',
+    slug: 'k12-school-choice',
+    title: 'K–12 Education & School Choice',
+    category: 'Education',
+    summary:
+      'Directing public funding primarily to traditional public schools versus expanding private-school vouchers and parental choice programs.',
+    left_label: 'Prioritize traditional public school funding',
+    right_label: 'Expand school vouchers & parental choice',
+    default_weight: 6,
+    position: 16,
+    active: true,
+    isDefault: true,
+    seedBatch: 2,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (Education Policy)',
+  },
+  {
+    id: 'default-dei-policy',
+    slug: 'dei-policy',
+    title: 'Diversity, Equity & Inclusion (DEI)',
+    category: 'Social',
+    summary:
+      'Supporting institutional DEI programs to address disparities versus ending DEI mandates in favor of colorblind merit standards.',
+    left_label: 'Support institutional DEI initiatives',
+    right_label: 'End DEI mandates for colorblind merit rules',
+    default_weight: 6,
+    position: 17,
+    active: true,
+    isDefault: true,
+    seedBatch: 2,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (Apr 2025)',
+  },
+  {
+    id: 'default-lgbtq-gender-policy',
+    slug: 'lgbtq-gender-policy',
+    title: 'LGBTQ+ & Gender Policy',
+    category: 'Social',
+    summary:
+      'Expanding federal nondiscrimination protections and gender-affirming policies versus prioritizing religious liberty exemptions and sex-based legal distinctions.',
+    left_label: 'Broad federal LGBTQ+ & gender protections',
+    right_label: 'Religious exemptions & sex-based legal standards',
+    default_weight: 6,
+    position: 18,
+    active: true,
+    isDefault: true,
+    seedBatch: 2,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (2025–2026)',
+  },
+  {
+    id: 'default-supreme-court-judiciary',
+    slug: 'supreme-court-judiciary',
+    title: 'Supreme Court & Judicial Role',
+    category: 'Governance',
+    summary:
+      'Supporting judicial reforms such as term limits and evolving constitutional interpretation versus preserving current Court structure and originalist interpretation.',
+    left_label: 'Court reforms & living constitutionalism',
+    right_label: 'Preserve Court structure & originalism',
+    default_weight: 6,
+    position: 19,
+    active: true,
+    isDefault: true,
+    seedBatch: 2,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (Jul 2026)',
+  },
+  {
+    id: 'default-ai-tech-regulation',
+    slug: 'ai-tech-regulation',
+    title: 'AI & Technology Regulation',
+    category: 'Technology',
+    summary:
+      'Enacting stronger federal safeguards on AI safety, worker displacement, and platform power versus lighter-touch regulation to accelerate innovation.',
+    left_label: 'Stronger federal AI & platform safeguards',
+    right_label: 'Lighter-touch regulation to speed innovation',
+    default_weight: 5,
+    position: 20,
+    active: true,
+    isDefault: true,
+    seedBatch: 2,
+    ownerId: '',
+    source_attribution: 'Pew Research Center (2025–2026)',
+  },
 ];
 
 const SAMPLE_CANDIDATES = [
@@ -206,6 +376,16 @@ const SAMPLE_CANDIDATES = [
       'default-social-safety-net': 15,
       'default-voting-election-policy': 15,
       'default-foreign-policy-aid': 25,
+      'default-corporate-high-earner-taxes': 10,
+      'default-trade-tariffs': 35,
+      'default-labor-unions-wages': 10,
+      'default-social-security-medicare': 12,
+      'default-student-loans-higher-ed': 12,
+      'default-k12-school-choice': 15,
+      'default-dei-policy': 12,
+      'default-lgbtq-gender-policy': 10,
+      'default-supreme-court-judiciary': 15,
+      'default-ai-tech-regulation': 18,
     },
   },
   {
@@ -228,6 +408,16 @@ const SAMPLE_CANDIDATES = [
       'default-social-safety-net': 35,
       'default-voting-election-policy': 30,
       'default-foreign-policy-aid': 32,
+      'default-corporate-high-earner-taxes': 30,
+      'default-trade-tariffs': 38,
+      'default-labor-unions-wages': 28,
+      'default-social-security-medicare': 30,
+      'default-student-loans-higher-ed': 35,
+      'default-k12-school-choice': 35,
+      'default-dei-policy': 35,
+      'default-lgbtq-gender-policy': 28,
+      'default-supreme-court-judiciary': 35,
+      'default-ai-tech-regulation': 36,
     },
   },
   {
@@ -250,6 +440,16 @@ const SAMPLE_CANDIDATES = [
       'default-social-safety-net': 66,
       'default-voting-election-policy': 68,
       'default-foreign-policy-aid': 55,
+      'default-corporate-high-earner-taxes': 74,
+      'default-trade-tariffs': 60,
+      'default-labor-unions-wages': 68,
+      'default-social-security-medicare': 62,
+      'default-student-loans-higher-ed': 72,
+      'default-k12-school-choice': 72,
+      'default-dei-policy': 72,
+      'default-lgbtq-gender-policy': 62,
+      'default-supreme-court-judiciary': 70,
+      'default-ai-tech-regulation': 68,
     },
   },
   {
@@ -272,6 +472,16 @@ const SAMPLE_CANDIDATES = [
       'default-social-safety-net': 85,
       'default-voting-election-policy': 86,
       'default-foreign-policy-aid': 78,
+      'default-corporate-high-earner-taxes': 90,
+      'default-trade-tariffs': 82,
+      'default-labor-unions-wages': 88,
+      'default-social-security-medicare': 78,
+      'default-student-loans-higher-ed': 90,
+      'default-k12-school-choice': 90,
+      'default-dei-policy': 92,
+      'default-lgbtq-gender-policy': 88,
+      'default-supreme-court-judiciary': 88,
+      'default-ai-tech-regulation': 84,
     },
   },
 ];
@@ -327,6 +537,9 @@ let seedPromise = null;
 function ensureSeeded() {
   if (!seedPromise) {
     seedPromise = (async () => {
+      const now = new Date().toISOString();
+
+      // Batch 1 (issues 1-10): seed only if catalog is completely empty
       const existingIssues = await db
         .collection('issues')
         .where('isDefault', '==', true)
@@ -335,7 +548,6 @@ function ensureSeeded() {
 
       if (existingIssues.empty) {
         const batch = db.batch();
-        const now = new Date().toISOString();
         for (const issue of DEFAULT_ISSUES) {
           const { id, ...data } = issue;
           batch.set(db.collection('issues').doc(id), {
@@ -345,17 +557,35 @@ function ensureSeeded() {
           });
         }
         await batch.commit();
+      } else {
+        // Batch 2 (issues 11-20): backfill once into existing 10-issue databases
+        const existingBatch2 = await db
+          .collection('issues')
+          .where('seedBatch', '==', 2)
+          .limit(1)
+          .get();
+
+        if (existingBatch2.empty) {
+          const batch = db.batch();
+          for (const issue of DEFAULT_ISSUES.filter((i) => i.seedBatch === 2)) {
+            const { id, ...data } = issue;
+            batch.set(db.collection('issues').doc(id), {
+              ...data,
+              createdAt: now,
+              updatedAt: now,
+            });
+          }
+          await batch.commit();
+        }
       }
 
       const existingSamples = await db
         .collection('candidate_profiles')
         .where('is_sample', '==', true)
-        .limit(1)
         .get();
 
       if (existingSamples.empty) {
         const batch = db.batch();
-        const now = new Date().toISOString();
         for (const cand of SAMPLE_CANDIDATES) {
           const { id, ...data } = cand;
           batch.set(db.collection('candidate_profiles').doc(id), {
@@ -365,6 +595,26 @@ function ensureSeeded() {
           });
         }
         await batch.commit();
+      } else {
+        // Backfill missing positions for issues 11-20 on existing sample platform templates
+        const sampleDocsById = new Map(existingSamples.docs.map((d) => [d.id, d]));
+        const batch = db.batch();
+        let needsUpdate = false;
+        for (const cand of SAMPLE_CANDIDATES) {
+          const existingDoc = sampleDocsById.get(cand.id);
+          if (!existingDoc) continue;
+          const currentPos = existingDoc.data().positions || {};
+          if (currentPos['default-corporate-high-earner-taxes'] === undefined) {
+            batch.update(existingDoc.ref, {
+              positions: { ...cand.positions, ...currentPos },
+              updatedAt: now,
+            });
+            needsUpdate = true;
+          }
+        }
+        if (needsUpdate) {
+          await batch.commit();
+        }
       }
     })().catch((err) => {
       seedPromise = null;
@@ -474,7 +724,7 @@ async function latestAssessmentForUser(uid) {
 async function listMatchedCandidates(uid, specificAssessment = null) {
   await ensureSeeded();
   const [issues, sampleSnap, customSnap, assessment] = await Promise.all([
-    listIssuesForUser(uid, false),
+    listIssuesForUser(uid, true),
     db.collection('candidate_profiles').where('is_sample', '==', true).get(),
     uid
       ? db.collection('candidate_profiles').where('ownerId', '==', uid).get()
@@ -606,7 +856,7 @@ app.patch('/api/v1/profile', requireAuth, async (req, res) => {
 
 app.get('/api/v1/issues', optionalAuth, async (req, res) => {
   try {
-    const activeOnly = req.query.active_only === 'true';
+    const activeOnly = !isAdminUser(req.user) || req.query.active_only === 'true';
     const issues = await listIssuesForUser(req.user?.uid || null, activeOnly);
     res.json({ issues });
   } catch (err) {

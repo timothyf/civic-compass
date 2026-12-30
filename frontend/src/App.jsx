@@ -258,7 +258,15 @@ export default function App() {
     try {
       await api.updateIssue(id, patch);
       await loadData(user, true);
-      showToast('Updated issue configuration');
+      if (Object.keys(patch).length === 1 && typeof patch.active === 'boolean') {
+        showToast(
+          patch.active
+            ? 'Issue is now visible to users'
+            : 'Issue hidden from users'
+        );
+      } else {
+        showToast('Updated issue configuration');
+      }
     } catch (err) {
       showToast(err.message || 'Unable to update issue');
     }
