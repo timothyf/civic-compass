@@ -102,4 +102,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ invite_code }),
     }),
+
+  getInvitePreview: (code) =>
+    request(`/invite_preview?code=${encodeURIComponent(code)}`),
+  getFriends: () => request('/friends'),
+  connectFriend: (share_code) =>
+    request('/friends/connect', {
+      method: 'POST',
+      body: JSON.stringify({ share_code }),
+    }),
+  removeFriend: (friendUid) =>
+    request(`/friends/${encodeURIComponent(friendUid)}`, {
+      method: 'DELETE',
+    }),
 };

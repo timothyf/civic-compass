@@ -6,6 +6,7 @@ rules_version = '2';
 // - Collection assessments (ID: auto) -> fields: ownerId: string (<=128, immutable), title: string (<=120), total_normalized_score: number (0..100), spectrum_score: number (-100..100), leaning_label: string (<=60), total_weight: int, rated_count: int, ratings: list, completed_at: string
 // - Collection candidate_profiles (ID: auto or sample-*) -> fields: name: string (<=120), affiliation_label: string (<=80), office: string (<=80), bio: string (<=600), source_url: string (<=300), is_sample: bool, ownerId: string (<=128), positions: map
 // - Collection friend_groups (ID: auto) -> fields: name: string (<=80), ownerId: string (<=128, immutable), invite_code: string (GRP-XXXXX, immutable), memberIds: list (unique UIDs), createdAt: string
+// - Collection friendships (ID: sorted uidA_uidB) -> fields: userIds: list (2 unique UIDs), requestedBy: string (<=128), status: string (<=20), createdAt: string
 //
 // Access Matrix (All mutations are server-authoritative via Firebase Admin SDK with verifyIdToken in server.js):
 // - users/{userId}: get -> owner only; list -> denied (protects email PII); create/update/delete -> server only (denied to clients)
@@ -13,6 +14,7 @@ rules_version = '2';
 // - assessments/{assessmentId}: get/list -> authenticated owner (resource.data.ownerId == request.auth.uid); create/update/delete -> server only
 // - candidate_profiles/{profileId}: get/list -> authenticated users for is_sample == true or ownerId == request.auth.uid; create/update/delete -> server only
 // - friend_groups/{groupId}: get/list -> authenticated group members (request.auth.uid in resource.data.memberIds); create/update/delete -> server only
+// - friendships/{friendshipId}: get/list -> authenticated participants (request.auth.uid in resource.data.userIds); create/update/delete -> server only
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -31,26 +33,51 @@ service cloud.firestore {
     }
 
     match /issues/{issueId} {
-      allow get, list: if isAuthenticated()
+      allow get: if isAuthenticated()
+        && resource != null
+        && (resource.data.get('isDefault', false) == true
+          || resource.data.get('ownerId', '') == request.auth.uid);
+      allow list: if isAuthenticated()
         && (resource.data.isDefault == true || resource.data.ownerId == request.auth.uid);
       allow create, update, delete: if false;
     }
 
     match /assessments/{assessmentId} {
-      allow get, list: if isAuthenticated()
+      allow get: if isAuthenticated()
+        && resource != null
+        && resource.data.get('ownerId', '') == request.auth.uid;
+      allow list: if isAuthenticated()
         && resource.data.ownerId == request.auth.uid;
       allow create, update, delete: if false;
     }
 
     match /candidate_profiles/{profileId} {
-      allow get, list: if isAuthenticated()
+      allow get: if isAuthenticated()
+        && resource != null
+        && (resource.data.get('is_sample', false) == true
+          || resource.data.get('ownerId', '') == request.auth.uid);
+      allow list: if isAuthenticated()
         && (resource.data.is_sample == true || resource.data.ownerId == request.auth.uid);
       allow create, update, delete: if false;
     }
 
     match /friend_groups/{groupId} {
-      allow get, list: if isAuthenticated()
+      allow get: if isAuthenticated()
+        && resource != null
+        && resource.data.get('memberIds', []) is list
+        && (request.auth.uid in resource.data.get('memberIds', []));
+      allow list: if isAuthenticated()
         && (request.auth.uid in resource.data.memberIds);
+      allow create, update, delete: if false;
+    }
+
+    match /friendships/{friendshipId} {
+      allow get: if isAuthenticated()
+        && resource != null
+        && resource.data.get('userIds', []) is list
+        && (request.auth.uid in resource.data.get('userIds', []));
+      allow list: if isAuthenticated()
+        && (request.auth.uid in resource.data.userIds);
       allow create, update, delete: if false;
     }
 

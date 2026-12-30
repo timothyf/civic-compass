@@ -225,6 +225,32 @@
         }
       },
       "required": ["name", "ownerId", "invite_code", "memberIds", "createdAt"]
+    },
+    "Friendship": {
+      "title": "One-to-One Friendship",
+      "description": "Mutual connection between two authenticated users created via personal share code.",
+      "type": "object",
+      "properties": {
+        "userIds": {
+          "type": "array",
+          "description": "Sorted pair of two connected Firebase Auth UIDs"
+        },
+        "requestedBy": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who redeemed the share code",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "description": "Friendship status (accepted)",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp when connected"
+        }
+      },
+      "required": ["userIds", "requestedBy", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -234,7 +260,7 @@
     },
     "/issues/{issueId}": {
       "schema": "Issue",
-      "description": "Default Pew-sourced issues and user-created configurable political issues"
+      "description": "Administrator-managed configurable political issues"
     },
     "/assessments/{assessmentId}": {
       "schema": "Assessment",
@@ -247,6 +273,10 @@
     "/friend_groups/{groupId}": {
       "schema": "FriendGroup",
       "description": "Member-scoped friend groups for comparing normalized scores"
+    },
+    "/friendships/{friendshipId}": {
+      "schema": "Friendship",
+      "description": "Participant-scoped 1-on-1 friendships connected via personal share codes"
     }
   }
 }

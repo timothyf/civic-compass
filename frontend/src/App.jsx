@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   BarChart3,
@@ -9,7 +9,9 @@ import {
   LogOut,
   Settings,
   SlidersHorizontal,
+  UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { api } from './api/client';
 import {
@@ -25,6 +27,32 @@ import CandidateMatchView from './components/CandidateMatchView';
 import SetupView from './components/SetupView';
 import { leaningTone } from './utils/scoring';
 
+const PENDING_INVITE_KEY = 'civic_compass_pending_invite';
+
+function readInitialPendingInvite() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const inviteCode = (params.get('invite') || params.get('join') || '')
+      .trim()
+      .toUpperCase();
+    if (inviteCode) {
+      sessionStorage.setItem(PENDING_INVITE_KEY, inviteCode);
+      params.delete('invite');
+      params.delete('join');
+      const remaining = params.toString();
+      const nextUrl =
+        window.location.pathname +
+        (remaining ? `?${remaining}` : '') +
+        window.location.hash;
+      window.history.replaceState({}, '', nextUrl);
+      return inviteCode;
+    }
+    return sessionStorage.getItem(PENDING_INVITE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('rate');
   const [loading, setLoading] = useState(true);
@@ -34,11 +62,18 @@ export default function App() {
   const [authUser, setAuthUser] = useState(null);
   const [authFallbackUrl, setAuthFallbackUrl] = useState(null);
 
+  const [pendingInviteCode, setPendingInviteCode] = useState(() =>
+    readInitialPendingInvite()
+  );
+  const [invitePreview, setInvitePreview] = useState(null);
+  const redeemingRef = useRef(false);
+
   const [profile, setProfile] = useState(null);
   const [issues, setIssues] = useState([]);
   const [assessment, setAssessment] = useState(null);
   const [history, setHistory] = useState([]);
   const [candidates, setCandidates] = useState([]);
+  const [friends, setFriends] = useState([]);
   const [friendGroups, setFriendGroups] = useState([]);
 
   const [draftRatings, setDraftRatings] = useState({});
@@ -50,6 +85,14 @@ export default function App() {
     setTimeout(() => {
       setToast((curr) => (curr === message ? null : curr));
     }, 3200);
+  }, []);
+
+  const clearPendingInvite = useCallback(() => {
+    setPendingInviteCode('');
+    setInvitePreview(null);
+    try {
+      sessionStorage.removeItem(PENDING_INVITE_KEY);
+    } catch {}
   }, []);
 
   const buildDraftRatings = useCallback((issueList, savedAssessment, prevDraft = {}) => {
@@ -94,16 +137,19 @@ export default function App() {
         setCandidates(candidatesRes.candidates || []);
 
         if (user) {
-          const [profileRes, currentRes, historyRes, groupsRes] = await Promise.all([
-            api.getProfile(),
-            api.getCurrentAssessment(),
-            api.getAssessments(),
-            api.getFriendGroups(),
-          ]);
+          const [profileRes, currentRes, historyRes, friendsRes, groupsRes] =
+            await Promise.all([
+              api.getProfile(),
+              api.getCurrentAssessment(),
+              api.getAssessments(),
+              api.getFriends(),
+              api.getFriendGroups(),
+            ]);
           const currentAssessment = currentRes.assessment || null;
           setProfile(profileRes.profile);
           setAssessment(currentAssessment);
           setHistory(historyRes.assessments || []);
+          setFriends(friendsRes.friends || []);
           setFriendGroups(groupsRes.friend_groups || []);
           setDraftRatings((prev) =>
             preserveDraft
@@ -115,6 +161,7 @@ export default function App() {
           setProfile(null);
           setAssessment(null);
           setHistory([]);
+          setFriends([]);
           setFriendGroups([]);
           setDraftRatings((prev) => buildDraftRatings(issueList, null, prev));
         }
@@ -126,6 +173,56 @@ export default function App() {
     },
     [buildDraftRatings]
   );
+
+  // Load non-PII invite preview when visiting via ?invite=CC-... or ?join=GRP-...
+  useEffect(() => {
+    if (!pendingInviteCode) {
+      setInvitePreview(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .getInvitePreview(pendingInviteCode)
+      .then((res) => {
+        if (!cancelled) setInvitePreview(res.invite || null);
+      })
+      .catch(() => {
+        if (!cancelled) clearPendingInvite();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingInviteCode, clearPendingInvite]);
+
+  // Automatically accept pending personal/group invite once the user signs in
+  useEffect(() => {
+    if (!authUser || !pendingInviteCode || redeemingRef.current) return;
+    redeemingRef.current = true;
+    const code = pendingInviteCode;
+
+    (async () => {
+      try {
+        if (code.startsWith('CC-')) {
+          const res = await api.connectFriend(code);
+          const friendName = res.friend?.display_name || 'your friend';
+          showToast(`Connected with ${friendName}!`);
+          const friendsRes = await api.getFriends();
+          setFriends(friendsRes.friends || []);
+        } else if (code.startsWith('GRP-')) {
+          const res = await api.joinFriendGroup(code);
+          const gName = res.friend_group?.name || 'the friend group';
+          showToast(`Joined ${gName}!`);
+          const groupsRes = await api.getFriendGroups();
+          setFriendGroups(groupsRes.friend_groups || []);
+        }
+      } catch (err) {
+        showToast(err.message || 'Could not redeem invite code');
+      } finally {
+        clearPendingInvite();
+        redeemingRef.current = false;
+      }
+    })();
+  }, [authUser, pendingInviteCode, clearPendingInvite, showToast]);
 
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (user) => {
@@ -222,13 +319,16 @@ export default function App() {
       setAssessment(res.assessment);
       setHasUnsavedChanges(false);
 
-      const [historyRes, candidatesRes, groupsRes] = await Promise.all([
-        api.getAssessments(),
-        api.getCandidates(res.assessment.id),
-        api.getFriendGroups(),
-      ]);
+      const [historyRes, candidatesRes, friendsRes, groupsRes] =
+        await Promise.all([
+          api.getAssessments(),
+          api.getCandidates(res.assessment.id),
+          api.getFriends(),
+          api.getFriendGroups(),
+        ]);
       setHistory(historyRes.assessments || []);
       setCandidates(candidatesRes.candidates || []);
+      setFriends(friendsRes.friends || []);
       setFriendGroups(groupsRes.friend_groups || []);
 
       showToast(
@@ -249,7 +349,7 @@ export default function App() {
     if (!user) return;
     await api.createIssue(issueData);
     await loadData(user, true);
-    showToast('Added custom issue');
+    showToast('Added issue');
   };
 
   const handleUpdateIssue = async (id, patch) => {
@@ -278,7 +378,7 @@ export default function App() {
     try {
       await api.deleteIssue(id);
       await loadData(user, true);
-      showToast('Removed custom issue');
+      showToast('Removed issue');
     } catch (err) {
       showToast(err.message || 'Unable to delete issue');
     }
@@ -307,9 +407,39 @@ export default function App() {
     if (!user) return;
     const res = await api.updateProfile(patch);
     setProfile(res.profile);
-    const groupsRes = await api.getFriendGroups();
+    const [friendsRes, groupsRes] = await Promise.all([
+      api.getFriends(),
+      api.getFriendGroups(),
+    ]);
+    setFriends(friendsRes.friends || []);
     setFriendGroups(groupsRes.friend_groups || []);
     showToast('Profile updated');
+  };
+
+  const handleConnectFriend = async (shareCode) => {
+    const user = await ensureSignedIn();
+    if (!user) return;
+    try {
+      const res = await api.connectFriend(shareCode);
+      const friendsRes = await api.getFriends();
+      setFriends(friendsRes.friends || []);
+      showToast(`Connected with ${res.friend?.display_name || 'friend'}!`);
+    } catch (err) {
+      showToast(err.message || 'Could not connect with that code');
+    }
+  };
+
+  const handleRemoveFriend = async (friendUid) => {
+    const user = await ensureSignedIn();
+    if (!user) return;
+    try {
+      await api.removeFriend(friendUid);
+      const friendsRes = await api.getFriends();
+      setFriends(friendsRes.friends || []);
+      showToast('Removed friend');
+    } catch (err) {
+      showToast(err.message || 'Could not remove friend');
+    }
   };
 
   const handleCreateFriendGroup = async (groupData) => {
@@ -411,6 +541,69 @@ export default function App() {
         )}
 
         <main className="app-main">
+          {invitePreview && !authUser && (
+            <section
+              className="card"
+              style={{
+                background: 'var(--left-soft)',
+                borderColor: 'var(--left-border)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                  <UserPlus
+                    size={17}
+                    color="var(--left-primary)"
+                    style={{ flexShrink: 0, marginTop: 2 }}
+                  />
+                  <div style={{ fontSize: '0.82rem', lineHeight: 1.4 }}>
+                    {invitePreview.type === 'friend' ? (
+                      <>
+                        <strong>{invitePreview.display_name}</strong> invited
+                        you to compare Civic Compass scores. Rate the issues
+                        below or sign in now to connect automatically.
+                      </>
+                    ) : (
+                      <>
+                        You&apos;re invited to join{' '}
+                        <strong>{invitePreview.name}</strong> (
+                        {invitePreview.member_count} members). Rate the issues
+                        or sign in to join automatically.
+                      </>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="expand-btn"
+                  aria-label="Dismiss invite"
+                  onClick={clearPendingInvite}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+              <button
+                type="button"
+                id="accept-invite-signin-btn"
+                className="btn btn-primary btn-sm"
+                onClick={handleSignInClick}
+              >
+                <LogIn size={14} />
+                Sign in with Google &amp; Connect
+              </button>
+            </section>
+          )}
+
           {authFallbackUrl && (
             <div className="disclaimer-box" role="alert">
               <ExternalLink size={16} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -481,14 +674,18 @@ export default function App() {
                   profile={profile}
                   authUser={authUser}
                   isAdmin={Boolean(profile?.is_admin)}
+                  friends={friends}
                   friendGroups={friendGroups}
                   onSignIn={handleSignInClick}
                   onCreateIssue={handleCreateIssue}
                   onUpdateIssue={handleUpdateIssue}
                   onDeleteIssue={handleDeleteIssue}
                   onUpdateProfile={handleUpdateProfile}
+                  onConnectFriend={handleConnectFriend}
+                  onRemoveFriend={handleRemoveFriend}
                   onCreateFriendGroup={handleCreateFriendGroup}
                   onJoinFriendGroup={handleJoinFriendGroup}
+                  onNotify={showToast}
                 />
               )}
             </>

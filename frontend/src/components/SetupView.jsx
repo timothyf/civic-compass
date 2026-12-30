@@ -7,8 +7,10 @@ import {
   LogIn,
   Pencil,
   Plus,
+  Share2,
   ShieldCheck,
   Trash2,
+  UserPlus,
   Users,
   Sliders,
   X,
@@ -21,14 +23,18 @@ export default function SetupView({
   profile,
   authUser,
   isAdmin = false,
-  friendGroups,
+  friends = [],
+  friendGroups = [],
   onSignIn,
   onCreateIssue,
   onUpdateIssue,
   onDeleteIssue,
   onUpdateProfile,
+  onConnectFriend,
+  onRemoveFriend,
   onCreateFriendGroup,
   onJoinFriendGroup,
+  onNotify,
 }) {
   const [subTab, setSubTab] = useState(isAdmin ? 'issues' : 'friends');
   const [visibilityFilter, setVisibilityFilter] = useState('all');
@@ -40,6 +46,7 @@ export default function SetupView({
 
   const [copiedCode, setCopiedCode] = useState(false);
   const [displayName, setDisplayName] = useState(profile?.display_name || '');
+  const [friendCodeInput, setFriendCodeInput] = useState('');
   const [groupName, setGroupName] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [newIssue, setNewIssue] = useState({
@@ -71,6 +78,24 @@ export default function SetupView({
     if (visibilityFilter === 'hidden') return issues.filter((i) => !i.active);
     return issues;
   }, [issues, visibilityFilter]);
+
+  const shareInviteLink = async ({ param, code, title, text }) => {
+    const url = `${window.location.origin}/?${param}=${encodeURIComponent(code)}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, text, url });
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      onNotify?.('Copied invite link to clipboard!');
+    } catch {
+      onNotify?.(`Share link: ${url}`);
+    }
+  };
 
   const handleCopyCode = async () => {
     if (!profile?.share_code) return;
@@ -151,6 +176,13 @@ export default function SetupView({
     }
   };
 
+  const handleConnectFriendSubmit = async (e) => {
+    e.preventDefault();
+    if (!friendCodeInput.trim()) return;
+    await onConnectFriend(friendCodeInput.trim());
+    setFriendCodeInput('');
+  };
+
   const handleCreateGroup = async (e) => {
     e.preventDefault();
     if (!groupName.trim()) return;
@@ -173,8 +205,8 @@ export default function SetupView({
         <h2>{isAdmin ? 'Admin & Social' : 'Profile & Friends'}</h2>
         <p>
           {isAdmin
-            ? 'Manage which political issues are visible to users, edit wording or default weights, or compare scores in friend groups.'
-            : 'Manage your display name and share code, or create and join private friend groups to compare scores.'}
+            ? 'Manage which political issues are visible to users, invite friends, or compare scores in private groups.'
+            : 'Share your personal invite link with friends—even if they are new to the app—or compare scores in private groups.'}
         </p>
       </div>
 
@@ -719,8 +751,9 @@ export default function SetupView({
         <section className="card empty-state form-stack">
           <Users size={28} style={{ margin: '0 auto', opacity: 0.6 }} />
           <p style={{ margin: 0 }}>
-            Sign in with Google to get your personal share code, save
-            evaluations, and compare scores with friends in private groups.
+            Sign in with Google to get your personal share link, invite friends
+            (even if they haven&apos;t signed up yet), and compare scores side
+            by side.
           </p>
           <button
             type="button"
@@ -734,6 +767,7 @@ export default function SetupView({
         </section>
       ) : (
         <>
+          {/* Profile & Personal Share Link */}
           <section className="card form-stack">
             <h3 style={{ margin: 0, fontSize: '0.98rem' }}>Your Profile</h3>
             <div style={{ display: 'flex', gap: 8 }}>
@@ -762,24 +796,182 @@ export default function SetupView({
                   marginBottom: 6,
                 }}
               >
-                Personal Friend Share Code
+                Invite a Friend (Works for New &amp; Existing Users)
               </div>
               <div className="share-code-box">
                 <span className="share-code-value">
                   {profile?.share_code || 'Loading…'}
                 </span>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={handleCopyCode}
-                >
-                  {copiedCode ? <Check size={14} /> : <Copy size={14} />}
-                  {copiedCode ? 'Copied' : 'Copy'}
-                </button>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    id="copy-personal-code-btn"
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleCopyCode}
+                  >
+                    {copiedCode ? <Check size={14} /> : <Copy size={14} />}
+                    {copiedCode ? 'Copied' : 'Code'}
+                  </button>
+                  <button
+                    type="button"
+                    id="share-personal-invite-btn"
+                    className="btn btn-primary btn-sm"
+                    disabled={!profile?.share_code}
+                    onClick={() =>
+                      shareInviteLink({
+                        param: 'invite',
+                        code: profile.share_code,
+                        title: 'Compare Civic Compass Scores',
+                        text: `Rate your political issue priorities on Civic Compass and compare scores with ${
+                          profile.display_name || 'me'
+                        }:`,
+                      })
+                    }
+                  >
+                    <Share2 size={14} />
+                    Share Link
+                  </button>
+                </div>
               </div>
             </div>
           </section>
 
+          {/* Add 1-on-1 Friend by Code */}
+          <form className="card form-stack" onSubmit={handleConnectFriendSubmit}>
+            <h3 style={{ margin: 0, fontSize: '0.98rem' }}>
+              <UserPlus
+                size={15}
+                style={{ marginRight: 6, verticalAlign: 'middle' }}
+              />
+              Add Friend by Share Code
+            </h3>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                id="connect-friend-code-input"
+                className="input"
+                placeholder="e.g. CC-7K9P2M"
+                value={friendCodeInput}
+                onChange={(e) => setFriendCodeInput(e.target.value)}
+              />
+              <button
+                type="submit"
+                id="connect-friend-btn"
+                className="btn btn-primary btn-sm"
+              >
+                Connect
+              </button>
+            </div>
+          </form>
+
+          {/* 1-on-1 Friends List & Score Comparison */}
+          <section className="card form-stack">
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <h3 style={{ margin: 0, fontSize: '0.98rem' }}>
+                Your Friends ({friends.length})
+              </h3>
+            </div>
+
+            {friends.length === 0 ? (
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: '0.8rem',
+                  color: 'var(--ink-secondary)',
+                  lineHeight: 1.45,
+                }}
+              >
+                No friends connected yet. Tap <strong>Share Link</strong> above
+                to invite someone via text or email, or enter their{' '}
+                <code>CC-XXXXXX</code> code.
+              </p>
+            ) : (
+              friends.map((friend) => (
+                <div
+                  key={friend.user_id}
+                  style={{
+                    paddingTop: 10,
+                    borderTop: '1px solid var(--border-hairline)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
+                        {friend.display_name}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: '0.75rem',
+                          color: 'var(--ink-secondary)',
+                        }}
+                      >
+                        {friend.latest_normalized_score !== null ? (
+                          <span
+                            className={`leaning-${leaningTone(
+                              friend.latest_normalized_score
+                            )}`}
+                            style={{ fontWeight: 600 }}
+                          >
+                            {Number(friend.latest_normalized_score).toFixed(1)}{' '}
+                            / 100 · {friend.leaning_label}
+                          </span>
+                        ) : (
+                          'Has not saved an evaluation yet'
+                        )}
+                      </div>
+                    </div>
+
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                    >
+                      {friend.alignment_pct !== null && (
+                        <span
+                          className={`alignment-pill ${
+                            friend.alignment_pct >= 75 ? 'high' : ''
+                          }`}
+                          style={{ fontSize: '0.78rem', padding: '4px 8px' }}
+                        >
+                          {Number(friend.alignment_pct).toFixed(0)}% overlap
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-danger-ghost"
+                        aria-label={`Remove ${friend.display_name}`}
+                        onClick={() => onRemoveFriend(friend.user_id)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {friend.latest_normalized_score !== null && (
+                    <SpectrumMeter
+                      normalizedScore={friend.latest_normalized_score}
+                      showAxis={false}
+                    />
+                  )}
+                </div>
+              ))
+            )}
+          </section>
+
+          {/* Create Friend Group */}
           <form className="card form-stack" onSubmit={handleCreateGroup}>
             <h3 style={{ margin: 0, fontSize: '0.98rem' }}>
               Create a Friend Group
@@ -792,8 +984,8 @@ export default function SetupView({
                 lineHeight: 1.45,
               }}
             >
-              Start a private group to generate an invite code and compare
-              normalized spectrum scores with friends.
+              Start a private group to generate a shareable group invite link
+              and compare scores across multiple friends.
             </p>
             <div style={{ display: 'flex', gap: 8 }}>
               <input
@@ -813,9 +1005,10 @@ export default function SetupView({
             </div>
           </form>
 
+          {/* Join Friend Group */}
           <form className="card form-stack" onSubmit={handleJoinGroup}>
             <h3 style={{ margin: 0, fontSize: '0.98rem' }}>
-              Join with Invite Code
+              Join Group with Invite Code
             </h3>
             <div style={{ display: 'flex', gap: 8 }}>
               <input
@@ -835,13 +1028,15 @@ export default function SetupView({
             </div>
           </form>
 
+          {/* Friend Groups List */}
           {friendGroups.map((group) => (
             <section key={group.id} className="card form-stack">
               <div
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
-                  alignItems: 'center',
+                  alignItems: 'flex-start',
+                  gap: 8,
                 }}
               >
                 <div>
@@ -850,11 +1045,32 @@ export default function SetupView({
                     Invite: {group.invite_code}
                   </span>
                 </div>
-                {group.average_normalized_score !== null && (
-                  <span className="alignment-pill">
-                    Avg {Number(group.average_normalized_score).toFixed(1)}
-                  </span>
-                )}
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {group.average_normalized_score !== null && (
+                    <span
+                      className="alignment-pill"
+                      style={{ fontSize: '0.78rem', padding: '4px 8px' }}
+                    >
+                      Avg {Number(group.average_normalized_score).toFixed(1)}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() =>
+                      shareInviteLink({
+                        param: 'join',
+                        code: group.invite_code,
+                        title: `Join ${group.name} on Civic Compass`,
+                        text: `Join "${group.name}" on Civic Compass to compare political issue scores:`,
+                      })
+                    }
+                  >
+                    <Share2 size={13} />
+                    Share
+                  </button>
+                </div>
               </div>
 
               {group.average_normalized_score !== null && (

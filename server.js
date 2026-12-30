@@ -1276,6 +1276,190 @@ app.post('/api/v1/friend_groups/join', requireAuth, async (req, res) => {
   }
 });
 
+// --- 1-on-1 Friends & Shareable Invite Links ---
+function computePeerAlignment(myAssessment, peerAssessment) {
+  if (!myAssessment?.ratings?.length || !peerAssessment?.ratings?.length) return null;
+  const peerByIssue = new Map(
+    peerAssessment.ratings.map((r) => [String(r.issue_id), Number(r.normalized_score)])
+  );
+  let diffSum = 0;
+  let weightSum = 0;
+  for (const r of myAssessment.ratings) {
+    const peerNorm = peerByIssue.get(String(r.issue_id));
+    if (peerNorm === undefined) continue;
+    const w = Math.max(0, Number(r.weight) || 0);
+    diffSum += Math.abs(Number(r.normalized_score) - peerNorm) * w;
+    weightSum += w;
+  }
+  if (weightSum <= 0) return null;
+  return Number(Math.max(0, Math.min(100, 100 - diffSum / weightSum)).toFixed(1));
+}
+
+async function serializeFriend(friendUid, myAssessment, connectedAt) {
+  const [userSnap, peerAssessment] = await Promise.all([
+    db.collection('users').doc(friendUid).get(),
+    latestAssessmentForUser(friendUid),
+  ]);
+  const u = userSnap.exists ? userSnap.data() : { display_name: 'Friend', share_code: '' };
+  return {
+    user_id: friendUid,
+    display_name: u.display_name || 'Friend',
+    share_code: u.share_code || '',
+    latest_normalized_score: peerAssessment ? peerAssessment.total_normalized_score : null,
+    spectrum_score: peerAssessment ? peerAssessment.spectrum_score : null,
+    leaning_label: peerAssessment ? peerAssessment.leaning_label : null,
+    alignment_pct: computePeerAlignment(myAssessment, peerAssessment),
+    connected_at: connectedAt || null,
+  };
+}
+
+app.get('/api/v1/invite_preview', optionalAuth, async (req, res) => {
+  try {
+    const code = String(req.query.code || '').trim().toUpperCase();
+    if (!code) return res.status(400).json({ error: 'Code is required' });
+
+    if (/^CC-[A-Z0-9]{6}$/.test(code)) {
+      const snap = await db
+        .collection('users')
+        .where('share_code', '==', code)
+        .limit(1)
+        .get();
+      if (snap.empty) return res.status(404).json({ error: 'Invite code not found' });
+      const u = snap.docs[0].data();
+      return res.json({
+        invite: {
+          type: 'friend',
+          code,
+          display_name: u.display_name || 'A friend',
+        },
+      });
+    }
+
+    if (/^GRP-[A-Z0-9]{5}$/.test(code)) {
+      const snap = await db
+        .collection('friend_groups')
+        .where('invite_code', '==', code)
+        .limit(1)
+        .get();
+      if (snap.empty) return res.status(404).json({ error: 'Group invite code not found' });
+      const g = snap.docs[0].data();
+      return res.json({
+        invite: {
+          type: 'group',
+          code,
+          name: g.name,
+          member_count: Array.isArray(g.memberIds) ? g.memberIds.length : 0,
+        },
+      });
+    }
+
+    return res.status(422).json({ error: 'Invalid invite code format' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/v1/friends', requireAuth, async (req, res) => {
+  try {
+    const [snap, myAssessment] = await Promise.all([
+      db.collection('friendships').where('userIds', 'array-contains', req.user.uid).get(),
+      latestAssessmentForUser(req.user.uid),
+    ]);
+
+    const friends = await Promise.all(
+      snap.docs.map(async (doc) => {
+        const data = doc.data();
+        const otherUid = (data.userIds || []).find((id) => id !== req.user.uid);
+        if (!otherUid) return null;
+        return serializeFriend(otherUid, myAssessment, data.createdAt);
+      })
+    );
+
+    const list = friends
+      .filter(Boolean)
+      .sort((a, b) => String(b.connected_at || '').localeCompare(String(a.connected_at || '')));
+
+    res.json({ friends: list });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/friends/connect', requireAuth, async (req, res) => {
+  try {
+    await ensureUserProfile(req.user);
+    const code = String(req.body?.share_code || '').trim().toUpperCase();
+    if (!/^CC-[A-Z0-9]{6}$/.test(code)) {
+      return res.status(422).json({ error: 'Enter a valid personal share code (e.g. CC-7K9P2M)' });
+    }
+
+    const userSnap = await db
+      .collection('users')
+      .where('share_code', '==', code)
+      .limit(1)
+      .get();
+
+    if (userSnap.empty) {
+      return res.status(404).json({ error: 'No user found for that personal share code' });
+    }
+
+    const targetUid = userSnap.docs[0].id;
+    if (targetUid === req.user.uid) {
+      return res.status(422).json({ error: 'You cannot connect with your own share code' });
+    }
+
+    const sortedIds = [req.user.uid, targetUid].sort();
+    const docId = `${sortedIds[0]}_${sortedIds[1]}`;
+    const ref = db.collection('friendships').doc(docId);
+    const existing = await ref.get();
+    const now = new Date().toISOString();
+
+    if (!existing.exists) {
+      await ref.set({
+        userIds: sortedIds,
+        requestedBy: req.user.uid,
+        status: 'accepted',
+        createdAt: now,
+      });
+    }
+
+    const myAssessment = await latestAssessmentForUser(req.user.uid);
+    const friend = await serializeFriend(
+      targetUid,
+      myAssessment,
+      existing.exists ? existing.data().createdAt : now
+    );
+
+    res.status(existing.exists ? 200 : 201).json({ friend });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/v1/friends/:friendUid', requireAuth, async (req, res) => {
+  try {
+    const friendUid = String(req.params.friendUid || '').trim();
+    if (!friendUid || friendUid === req.user.uid) {
+      return res.status(400).json({ error: 'Invalid friend ID' });
+    }
+    const sortedIds = [req.user.uid, friendUid].sort();
+    const docId = `${sortedIds[0]}_${sortedIds[1]}`;
+    const ref = db.collection('friendships').doc(docId);
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).json({ error: 'Friend connection not found' });
+
+    const data = snap.data();
+    if (!Array.isArray(data.userIds) || !data.userIds.includes(req.user.uid)) {
+      return res.status(403).json({ error: 'Not authorized to remove this connection' });
+    }
+
+    await ref.delete();
+    res.status(204).end();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Serve built ReactJS frontend
 const distDir = path.join(__dirname, 'frontend', 'dist');
 app.use(express.static(distDir));
