@@ -3,12 +3,15 @@ import {
   Copy,
   Check,
   LogIn,
+  Pencil,
   Plus,
+  ShieldCheck,
   Trash2,
   Users,
   Sliders,
   ToggleLeft,
   ToggleRight,
+  X,
 } from 'lucide-react';
 import SpectrumMeter from './SpectrumMeter';
 import { leaningTone } from '../utils/scoring';
@@ -17,6 +20,7 @@ export default function SetupView({
   issues,
   profile,
   authUser,
+  isAdmin = false,
   friendGroups,
   onSignIn,
   onCreateIssue,
@@ -28,6 +32,11 @@ export default function SetupView({
 }) {
   const [subTab, setSubTab] = useState('issues');
   const [showNewIssue, setShowNewIssue] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [editDraft, setEditDraft] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+
   const [copiedCode, setCopiedCode] = useState(false);
   const [displayName, setDisplayName] = useState(profile?.display_name || '');
   const [groupName, setGroupName] = useState('');
@@ -39,12 +48,17 @@ export default function SetupView({
     left_label: '',
     right_label: '',
     default_weight: 5,
-    source_attribution: 'Custom Issue',
+    source_attribution: '',
+    isDefault: isAdmin,
   });
 
   useEffect(() => {
     setDisplayName(profile?.display_name || '');
   }, [profile?.display_name]);
+
+  useEffect(() => {
+    setNewIssue((prev) => ({ ...prev, isDefault: isAdmin }));
+  }, [isAdmin]);
 
   const handleCopyCode = async () => {
     if (!profile?.share_code) return;
@@ -61,11 +75,18 @@ export default function SetupView({
     e.preventDefault();
     if (!newIssue.title.trim()) return;
     await onCreateIssue({
-      ...newIssue,
       title: newIssue.title.trim(),
-      left_label: newIssue.left_label.trim() || 'More government / progressive approach',
-      right_label: newIssue.right_label.trim() || 'More market / conservative approach',
+      category: newIssue.category.trim() || 'Policy',
+      summary: newIssue.summary.trim(),
+      left_label:
+        newIssue.left_label.trim() || 'More government / progressive approach',
+      right_label:
+        newIssue.right_label.trim() || 'More market / conservative approach',
       default_weight: Number(newIssue.default_weight) || 5,
+      source_attribution:
+        newIssue.source_attribution.trim() ||
+        (isAdmin && newIssue.isDefault ? 'Civic Compass' : 'Custom Issue'),
+      isDefault: isAdmin ? Boolean(newIssue.isDefault) : false,
       active: true,
     });
     setNewIssue({
@@ -75,9 +96,49 @@ export default function SetupView({
       left_label: '',
       right_label: '',
       default_weight: 5,
-      source_attribution: 'Custom Issue',
+      source_attribution: '',
+      isDefault: isAdmin,
     });
     setShowNewIssue(false);
+  };
+
+  const startEditing = (issue) => {
+    setConfirmDeleteId(null);
+    setEditingId(issue.id);
+    setEditDraft({
+      title: issue.title || '',
+      category: issue.category || 'Policy',
+      summary: issue.summary || '',
+      left_label: issue.left_label || '',
+      right_label: issue.right_label || '',
+      default_weight: Number(issue.default_weight) || 5,
+      position: Number(issue.position) || 1,
+      source_attribution: issue.source_attribution || '',
+      active: issue.active !== false,
+    });
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (!editingId || !editDraft) return;
+    setSavingEdit(true);
+    try {
+      await onUpdateIssue(editingId, {
+        title: editDraft.title.trim(),
+        category: editDraft.category.trim() || 'Policy',
+        summary: editDraft.summary.trim(),
+        left_label: editDraft.left_label.trim(),
+        right_label: editDraft.right_label.trim(),
+        default_weight: Number(editDraft.default_weight) || 5,
+        position: Number(editDraft.position) || 1,
+        source_attribution: editDraft.source_attribution.trim(),
+        active: Boolean(editDraft.active),
+      });
+      setEditingId(null);
+      setEditDraft(null);
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   const handleCreateGroup = async (e) => {
@@ -131,6 +192,27 @@ export default function SetupView({
 
       {subTab === 'issues' ? (
         <>
+          {isAdmin && (
+            <div
+              className="card-subtle"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: '0.78rem',
+                color: 'var(--success)',
+                background: 'var(--success-soft)',
+                borderColor: 'rgba(35, 108, 78, 0.22)',
+              }}
+            >
+              <ShieldCheck size={16} style={{ flexShrink: 0 }} />
+              <span>
+                <strong>Admin mode active</strong> — edits to Global issues
+                update the evaluation list for all users.
+              </span>
+            </div>
+          )}
+
           <div
             style={{
               display: 'flex',
@@ -155,8 +237,34 @@ export default function SetupView({
           {showNewIssue && (
             <form className="card form-stack" onSubmit={handleCreateIssue}>
               <h3 style={{ margin: 0, fontSize: '0.96rem' }}>
-                Add Custom Political Issue
+                {isAdmin && newIssue.isDefault
+                  ? 'Add Global Political Issue'
+                  : 'Add Custom Political Issue'}
               </h3>
+
+              {isAdmin && (
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    id="new-issue-global-checkbox"
+                    type="checkbox"
+                    checked={Boolean(newIssue.isDefault)}
+                    onChange={(e) =>
+                      setNewIssue({ ...newIssue, isDefault: e.target.checked })
+                    }
+                  />
+                  Publish globally for all users
+                </label>
+              )}
+
               <div className="field-row-2">
                 <div className="field">
                   <label htmlFor="new-issue-title">Issue Title</label>
@@ -228,6 +336,22 @@ export default function SetupView({
               </div>
 
               <div className="field">
+                <label htmlFor="new-issue-source">Source Attribution (optional)</label>
+                <input
+                  id="new-issue-source"
+                  className="input"
+                  placeholder="e.g. Pew Research Center"
+                  value={newIssue.source_attribution}
+                  onChange={(e) =>
+                    setNewIssue({
+                      ...newIssue,
+                      source_attribution: e.target.value,
+                    })
+                  }
+                />
+              </div>
+
+              <div className="field">
                 <label htmlFor="new-issue-weight">
                   Default Weight ({newIssue.default_weight} / 10)
                 </label>
@@ -257,82 +381,275 @@ export default function SetupView({
             </form>
           )}
 
-          {issues.map((issue) => (
-            <div
-              key={issue.id}
-              className="card"
-              style={{ opacity: issue.active ? 1 : 0.62 }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'flex-start',
-                  gap: 10,
-                }}
-              >
-                <div>
-                  <span className="issue-category">{issue.category}</span>
-                  <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>
-                    {issue.title}
-                    {issue.isDefault && (
-                      <span className="sample-tag">Built-in</span>
-                    )}
-                  </div>
-                </div>
+          {issues.map((issue) => {
+            const canEdit = isAdmin || !issue.isDefault;
+            const isEditing = editingId === issue.id && editDraft;
 
-                {!issue.isDefault && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            if (isEditing) {
+              return (
+                <form
+                  key={issue.id}
+                  className="card form-stack"
+                  onSubmit={handleSaveEdit}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <h3 style={{ margin: 0, fontSize: '0.95rem' }}>
+                      Edit Issue {issue.isDefault ? '(Global)' : '(Custom)'}
+                    </h3>
                     <button
                       type="button"
                       className="expand-btn"
-                      title={issue.active ? 'Disable issue' : 'Enable issue'}
-                      onClick={() =>
-                        onUpdateIssue(issue.id, { active: !issue.active })
-                      }
+                      onClick={() => {
+                        setEditingId(null);
+                        setEditDraft(null);
+                      }}
                     >
-                      {issue.active ? (
-                        <ToggleRight size={22} color="var(--success)" />
-                      ) : (
-                        <ToggleLeft size={22} color="var(--ink-muted)" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-danger-ghost"
-                      aria-label={`Delete ${issue.title}`}
-                      onClick={() => onDeleteIssue(issue.id)}
-                    >
-                      <Trash2 size={14} />
+                      <X size={15} />
+                      Cancel
                     </button>
                   </div>
-                )}
-              </div>
 
-              <div className="weight-row" style={{ marginTop: 10 }}>
-                <span className="weight-label">Default Weight</span>
-                {issue.isDefault ? (
-                  <span style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
-                    Customize per evaluation on the Rate tab
-                  </span>
-                ) : (
-                  <input
-                    type="range"
-                    min={1}
-                    max={10}
-                    value={issue.default_weight}
-                    className="weight-slider"
-                    onChange={(e) =>
-                      onUpdateIssue(issue.id, {
-                        default_weight: Number(e.target.value),
-                      })
-                    }
-                  />
-                )}
-                <span className="weight-badge">{issue.default_weight}×</span>
+                  <div className="field-row-2">
+                    <div className="field">
+                      <label>Title</label>
+                      <input
+                        className="input"
+                        required
+                        value={editDraft.title}
+                        onChange={(e) =>
+                          setEditDraft({ ...editDraft, title: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Category</label>
+                      <input
+                        className="input"
+                        required
+                        value={editDraft.category}
+                        onChange={(e) =>
+                          setEditDraft({ ...editDraft, category: e.target.value })
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label>Neutral Description</label>
+                    <textarea
+                      className="textarea"
+                      value={editDraft.summary}
+                      onChange={(e) =>
+                        setEditDraft({ ...editDraft, summary: e.target.value })
+                      }
+                    />
+                  </div>
+
+                  <div className="field-row-2">
+                    <div className="field">
+                      <label>Left Anchor (1)</label>
+                      <input
+                        className="input"
+                        required
+                        value={editDraft.left_label}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            left_label: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Right Anchor (5 / 10)</label>
+                      <input
+                        className="input"
+                        required
+                        value={editDraft.right_label}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            right_label: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field-row-2">
+                    <div className="field">
+                      <label>Display Order</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={999}
+                        className="input"
+                        value={editDraft.position}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            position: Number(e.target.value),
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Source Attribution</label>
+                      <input
+                        className="input"
+                        value={editDraft.source_attribution}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            source_attribution: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label>
+                      Default Weight ({editDraft.default_weight} / 10)
+                    </label>
+                    <input
+                      type="range"
+                      min={1}
+                      max={10}
+                      value={editDraft.default_weight}
+                      className="weight-slider"
+                      onChange={(e) =>
+                        setEditDraft({
+                          ...editDraft,
+                          default_weight: Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-sm"
+                    disabled={savingEdit}
+                  >
+                    {savingEdit ? 'Saving…' : 'Save Changes'}
+                  </button>
+                </form>
+              );
+            }
+
+            return (
+              <div
+                key={issue.id}
+                className="card"
+                style={{ opacity: issue.active ? 1 : 0.62 }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                  }}
+                >
+                  <div>
+                    <span className="issue-category">
+                      #{issue.position} · {issue.category}
+                    </span>
+                    <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>
+                      {issue.title}
+                      {issue.isDefault && (
+                        <span className="sample-tag">Global</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {canEdit && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <button
+                        type="button"
+                        className="expand-btn"
+                        title={`Edit ${issue.title}`}
+                        onClick={() => startEditing(issue)}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        className="expand-btn"
+                        title={issue.active ? 'Hide issue' : 'Show issue'}
+                        onClick={() =>
+                          onUpdateIssue(issue.id, { active: !issue.active })
+                        }
+                      >
+                        {issue.active ? (
+                          <ToggleRight size={22} color="var(--success)" />
+                        ) : (
+                          <ToggleLeft size={22} color="var(--ink-muted)" />
+                        )}
+                      </button>
+                      {confirmDeleteId === issue.id ? (
+                        <button
+                          type="button"
+                          className="btn btn-danger-ghost"
+                          style={{
+                            fontWeight: 700,
+                            background: 'var(--right-soft)',
+                          }}
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            onDeleteIssue(issue.id);
+                          }}
+                        >
+                          Confirm?
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-danger-ghost"
+                          aria-label={`Delete ${issue.title}`}
+                          onClick={() => setConfirmDeleteId(issue.id)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="weight-row" style={{ marginTop: 10 }}>
+                  <span className="weight-label">Default Weight</span>
+                  {canEdit ? (
+                    <input
+                      type="range"
+                      min={1}
+                      max={10}
+                      value={issue.default_weight}
+                      className="weight-slider"
+                      onChange={(e) =>
+                        onUpdateIssue(issue.id, {
+                          default_weight: Number(e.target.value),
+                        })
+                      }
+                    />
+                  ) : (
+                    <span
+                      style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}
+                    >
+                      Customize per evaluation on the Rate tab
+                    </span>
+                  )}
+                  <span className="weight-badge">{issue.default_weight}×</span>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </>
       ) : !authUser ? (
         <section className="card empty-state form-stack">

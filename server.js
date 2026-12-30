@@ -374,6 +374,17 @@ function ensureSeeded() {
   return seedPromise;
 }
 
+const ADMIN_EMAIL = 'timothyf@gmail.com';
+
+function isAdminUser(user) {
+  return Boolean(
+    user &&
+      user.email_verified === true &&
+      user.email &&
+      user.email.toLowerCase() === ADMIN_EMAIL
+  );
+}
+
 // --- Auth Middleware (Firebase Admin SDK verifyIdToken) ---
 async function verifyBearer(req) {
   const header = req.headers.authorization || '';
@@ -384,6 +395,7 @@ async function verifyBearer(req) {
   return {
     uid: decoded.uid,
     email: decoded.email || '',
+    email_verified: Boolean(decoded.email_verified),
     name: decoded.name || decoded.email?.split('@')[0] || 'Member',
   };
 }
@@ -562,6 +574,7 @@ app.get('/api/v1/profile', requireAuth, async (req, res) => {
       profile: {
         ...profile,
         group_count: groupsSnap.size,
+        is_admin: isAdminUser(req.user),
       },
     });
   } catch (err) {
@@ -582,7 +595,13 @@ app.patch('/api/v1/profile', requireAuth, async (req, res) => {
       updatedAt: new Date().toISOString(),
     });
     const updated = await ref.get();
-    res.json({ profile: { id: updated.id, ...updated.data() } });
+    res.json({
+      profile: {
+        id: updated.id,
+        ...updated.data(),
+        is_admin: isAdminUser(req.user),
+      },
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -613,8 +632,14 @@ app.post('/api/v1/issues', requireAuth, async (req, res) => {
       return res.status(422).json({ error: 'Default weight must be an integer between 1 and 10' });
     }
 
+    const admin = isAdminUser(req.user);
+    const isGlobal = admin && input.isDefault === true;
+
     const existing = await listIssuesForUser(req.user.uid, false);
     const nextPos = existing.reduce((m, i) => Math.max(m, i.position || 0), 0) + 1;
+    const requestedPos = Number(input.position);
+    const position =
+      Number.isInteger(requestedPos) && requestedPos >= 1 ? requestedPos : nextPos;
     const now = new Date().toISOString();
 
     const docData = {
@@ -625,11 +650,15 @@ app.post('/api/v1/issues', requireAuth, async (req, res) => {
       left_label: leftLabel,
       right_label: rightLabel,
       default_weight: defaultWeight,
-      position: nextPos,
+      position,
       active: input.active !== false,
-      isDefault: false,
-      ownerId: req.user.uid,
-      source_attribution: String(input.source_attribution || 'Custom Issue').trim().slice(0, 120),
+      isDefault: isGlobal,
+      ownerId: isGlobal ? '' : req.user.uid,
+      source_attribution: String(
+        input.source_attribution || (isGlobal ? 'Civic Compass' : 'Custom Issue')
+      )
+        .trim()
+        .slice(0, 120),
       createdAt: now,
       updatedAt: now,
     };
@@ -648,9 +677,13 @@ app.patch('/api/v1/issues/:id', requireAuth, async (req, res) => {
     if (!snap.exists) return res.status(404).json({ error: 'Issue not found' });
 
     const data = snap.data();
-    if (data.isDefault || data.ownerId !== req.user.uid) {
+    const canManage = data.isDefault
+      ? isAdminUser(req.user)
+      : data.ownerId === req.user.uid || isAdminUser(req.user);
+
+    if (!canManage) {
       return res.status(403).json({
-        error: 'Built-in catalog issues are shared; adjust weights on the Rate tab or add a custom issue.',
+        error: 'Global catalog issues can only be modified by an administrator.',
       });
     }
 
@@ -664,8 +697,38 @@ app.patch('/api/v1/issues/:id', requireAuth, async (req, res) => {
       }
       patch.default_weight = w;
     }
-    if (input.title) patch.title = String(input.title).trim().slice(0, 120);
-    if (input.summary !== undefined) patch.summary = String(input.summary).trim().slice(0, 500);
+    if (input.position !== undefined) {
+      const pos = Number(input.position);
+      if (!Number.isInteger(pos) || pos < 1 || pos > 999) {
+        return res.status(422).json({ error: 'Display order must be between 1 and 999' });
+      }
+      patch.position = pos;
+    }
+    if (input.title !== undefined) {
+      const title = String(input.title).trim().slice(0, 120);
+      if (!title) return res.status(422).json({ error: 'Title cannot be empty' });
+      patch.title = title;
+    }
+    if (input.category !== undefined) {
+      const category = String(input.category).trim().slice(0, 60);
+      if (category) patch.category = category;
+    }
+    if (input.summary !== undefined) {
+      patch.summary = String(input.summary).trim().slice(0, 500);
+    }
+    if (input.left_label !== undefined) {
+      const leftLabel = String(input.left_label).trim().slice(0, 140);
+      if (!leftLabel) return res.status(422).json({ error: 'Left anchor cannot be empty' });
+      patch.left_label = leftLabel;
+    }
+    if (input.right_label !== undefined) {
+      const rightLabel = String(input.right_label).trim().slice(0, 140);
+      if (!rightLabel) return res.status(422).json({ error: 'Right anchor cannot be empty' });
+      patch.right_label = rightLabel;
+    }
+    if (input.source_attribution !== undefined) {
+      patch.source_attribution = String(input.source_attribution).trim().slice(0, 120);
+    }
 
     await ref.update(patch);
     const updated = await ref.get();
@@ -682,7 +745,11 @@ app.delete('/api/v1/issues/:id', requireAuth, async (req, res) => {
     if (!snap.exists) return res.status(404).json({ error: 'Issue not found' });
 
     const data = snap.data();
-    if (data.isDefault || data.ownerId !== req.user.uid) {
+    const canDelete = data.isDefault
+      ? isAdminUser(req.user)
+      : data.ownerId === req.user.uid || isAdminUser(req.user);
+
+    if (!canDelete) {
       return res.status(403).json({ error: 'Only your own custom issues can be deleted' });
     }
     await ref.delete();

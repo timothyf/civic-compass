@@ -472,6 +472,7 @@ export default function App() {
                   issues={issues}
                   profile={profile}
                   authUser={authUser}
+                  isAdmin={Boolean(profile?.is_admin)}
                   friendGroups={friendGroups}
                   onSignIn={handleSignInClick}
                   onCreateIssue={handleCreateIssue}
