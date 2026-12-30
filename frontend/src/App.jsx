@@ -525,7 +525,7 @@ export default function App() {
             onClick={() => setActiveTab('setup')}
           >
             <Settings size={20} />
-            <span>Setup</span>
+            <span>{profile?.is_admin ? 'Admin' : 'Friends'}</span>
           </button>
         </nav>
       </div>

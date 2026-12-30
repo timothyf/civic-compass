@@ -30,7 +30,7 @@ export default function SetupView({
   onCreateFriendGroup,
   onJoinFriendGroup,
 }) {
-  const [subTab, setSubTab] = useState('issues');
+  const [subTab, setSubTab] = useState(isAdmin ? 'issues' : 'friends');
   const [showNewIssue, setShowNewIssue] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editDraft, setEditDraft] = useState(null);
@@ -49,7 +49,6 @@ export default function SetupView({
     right_label: '',
     default_weight: 5,
     source_attribution: '',
-    isDefault: isAdmin,
   });
 
   useEffect(() => {
@@ -57,7 +56,7 @@ export default function SetupView({
   }, [profile?.display_name]);
 
   useEffect(() => {
-    setNewIssue((prev) => ({ ...prev, isDefault: isAdmin }));
+    setSubTab(isAdmin ? 'issues' : 'friends');
   }, [isAdmin]);
 
   const handleCopyCode = async () => {
@@ -73,7 +72,7 @@ export default function SetupView({
 
   const handleCreateIssue = async (e) => {
     e.preventDefault();
-    if (!newIssue.title.trim()) return;
+    if (!isAdmin || !newIssue.title.trim()) return;
     await onCreateIssue({
       title: newIssue.title.trim(),
       category: newIssue.category.trim() || 'Policy',
@@ -84,9 +83,7 @@ export default function SetupView({
         newIssue.right_label.trim() || 'More market / conservative approach',
       default_weight: Number(newIssue.default_weight) || 5,
       source_attribution:
-        newIssue.source_attribution.trim() ||
-        (isAdmin && newIssue.isDefault ? 'Civic Compass' : 'Custom Issue'),
-      isDefault: isAdmin ? Boolean(newIssue.isDefault) : false,
+        newIssue.source_attribution.trim() || 'Civic Compass',
       active: true,
     });
     setNewIssue({
@@ -97,12 +94,12 @@ export default function SetupView({
       right_label: '',
       default_weight: 5,
       source_attribution: '',
-      isDefault: isAdmin,
     });
     setShowNewIssue(false);
   };
 
   const startEditing = (issue) => {
+    if (!isAdmin) return;
     setConfirmDeleteId(null);
     setEditingId(issue.id);
     setEditDraft({
@@ -120,7 +117,7 @@ export default function SetupView({
 
   const handleSaveEdit = async (e) => {
     e.preventDefault();
-    if (!editingId || !editDraft) return;
+    if (!isAdmin || !editingId || !editDraft) return;
     setSavingEdit(true);
     try {
       await onUpdateIssue(editingId, {
@@ -155,63 +152,66 @@ export default function SetupView({
     setJoinCode('');
   };
 
+  const activeSubTab = isAdmin ? subTab : 'friends';
+
   return (
     <>
       <div className="section-intro">
-        <h2>Configure &amp; Social</h2>
+        <h2>{isAdmin ? 'Admin & Social' : 'Profile & Friends'}</h2>
         <p>
-          Manage your political issue list and weights, or create and join
-          friend groups for side-by-side spectrum comparisons.
+          {isAdmin
+            ? 'Manage the political issues scored by all users, or compare scores across private friend groups.'
+            : 'Manage your display name and share code, or create and join private friend groups to compare scores.'}
         </p>
       </div>
 
-      <div className="subtabs" role="tablist">
-        <button
-          type="button"
-          id="subtab-issues-btn"
-          role="tab"
-          aria-selected={subTab === 'issues'}
-          className={`subtab-btn ${subTab === 'issues' ? 'active' : ''}`}
-          onClick={() => setSubTab('issues')}
-        >
-          <Sliders size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-          Configurable Issues
-        </button>
-        <button
-          type="button"
-          id="subtab-friends-btn"
-          role="tab"
-          aria-selected={subTab === 'friends'}
-          className={`subtab-btn ${subTab === 'friends' ? 'active' : ''}`}
-          onClick={() => setSubTab('friends')}
-        >
-          <Users size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
-          Friends &amp; Groups
-        </button>
-      </div>
+      {isAdmin && (
+        <div className="subtabs" role="tablist">
+          <button
+            type="button"
+            id="subtab-issues-btn"
+            role="tab"
+            aria-selected={activeSubTab === 'issues'}
+            className={`subtab-btn ${activeSubTab === 'issues' ? 'active' : ''}`}
+            onClick={() => setSubTab('issues')}
+          >
+            <Sliders size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
+            Manage Issues
+          </button>
+          <button
+            type="button"
+            id="subtab-friends-btn"
+            role="tab"
+            aria-selected={activeSubTab === 'friends'}
+            className={`subtab-btn ${activeSubTab === 'friends' ? 'active' : ''}`}
+            onClick={() => setSubTab('friends')}
+          >
+            <Users size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
+            Friends &amp; Groups
+          </button>
+        </div>
+      )}
 
-      {subTab === 'issues' ? (
+      {isAdmin && activeSubTab === 'issues' ? (
         <>
-          {isAdmin && (
-            <div
-              className="card-subtle"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                fontSize: '0.78rem',
-                color: 'var(--success)',
-                background: 'var(--success-soft)',
-                borderColor: 'rgba(35, 108, 78, 0.22)',
-              }}
-            >
-              <ShieldCheck size={16} style={{ flexShrink: 0 }} />
-              <span>
-                <strong>Admin mode active</strong> — edits to Global issues
-                update the evaluation list for all users.
-              </span>
-            </div>
-          )}
+          <div
+            className="card-subtle"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              fontSize: '0.78rem',
+              color: 'var(--success)',
+              background: 'var(--success-soft)',
+              borderColor: 'rgba(35, 108, 78, 0.22)',
+            }}
+          >
+            <ShieldCheck size={16} style={{ flexShrink: 0 }} />
+            <span>
+              <strong>Admin mode active</strong> — changes here update the
+              evaluation issues for all users.
+            </span>
+          </div>
 
           <div
             style={{
@@ -237,33 +237,8 @@ export default function SetupView({
           {showNewIssue && (
             <form className="card form-stack" onSubmit={handleCreateIssue}>
               <h3 style={{ margin: 0, fontSize: '0.96rem' }}>
-                {isAdmin && newIssue.isDefault
-                  ? 'Add Global Political Issue'
-                  : 'Add Custom Political Issue'}
+                Add Political Issue
               </h3>
-
-              {isAdmin && (
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    fontSize: '0.8rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <input
-                    id="new-issue-global-checkbox"
-                    type="checkbox"
-                    checked={Boolean(newIssue.isDefault)}
-                    onChange={(e) =>
-                      setNewIssue({ ...newIssue, isDefault: e.target.checked })
-                    }
-                  />
-                  Publish globally for all users
-                </label>
-              )}
 
               <div className="field-row-2">
                 <div className="field">
@@ -376,13 +351,12 @@ export default function SetupView({
                 id="create-issue-submit-btn"
                 className="btn btn-primary"
               >
-                Save New Issue
+                Publish Issue
               </button>
             </form>
           )}
 
           {issues.map((issue) => {
-            const canEdit = isAdmin || !issue.isDefault;
             const isEditing = editingId === issue.id && editDraft;
 
             if (isEditing) {
@@ -400,7 +374,7 @@ export default function SetupView({
                     }}
                   >
                     <h3 style={{ margin: 0, fontSize: '0.95rem' }}>
-                      Edit Issue {issue.isDefault ? '(Global)' : '(Custom)'}
+                      Edit Issue
                     </h3>
                     <button
                       type="button"
@@ -564,87 +538,74 @@ export default function SetupView({
                     </span>
                     <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>
                       {issue.title}
-                      {issue.isDefault && (
-                        <span className="sample-tag">Global</span>
-                      )}
                     </div>
                   </div>
 
-                  {canEdit && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <button
-                        type="button"
-                        className="expand-btn"
-                        title={`Edit ${issue.title}`}
-                        onClick={() => startEditing(issue)}
-                      >
-                        <Pencil size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className="expand-btn"
-                        title={issue.active ? 'Hide issue' : 'Show issue'}
-                        onClick={() =>
-                          onUpdateIssue(issue.id, { active: !issue.active })
-                        }
-                      >
-                        {issue.active ? (
-                          <ToggleRight size={22} color="var(--success)" />
-                        ) : (
-                          <ToggleLeft size={22} color="var(--ink-muted)" />
-                        )}
-                      </button>
-                      {confirmDeleteId === issue.id ? (
-                        <button
-                          type="button"
-                          className="btn btn-danger-ghost"
-                          style={{
-                            fontWeight: 700,
-                            background: 'var(--right-soft)',
-                          }}
-                          onClick={() => {
-                            setConfirmDeleteId(null);
-                            onDeleteIssue(issue.id);
-                          }}
-                        >
-                          Confirm?
-                        </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <button
+                      type="button"
+                      className="expand-btn"
+                      title={`Edit ${issue.title}`}
+                      onClick={() => startEditing(issue)}
+                    >
+                      <Pencil size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="expand-btn"
+                      title={issue.active ? 'Hide issue' : 'Show issue'}
+                      onClick={() =>
+                        onUpdateIssue(issue.id, { active: !issue.active })
+                      }
+                    >
+                      {issue.active ? (
+                        <ToggleRight size={22} color="var(--success)" />
                       ) : (
-                        <button
-                          type="button"
-                          className="btn btn-danger-ghost"
-                          aria-label={`Delete ${issue.title}`}
-                          onClick={() => setConfirmDeleteId(issue.id)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        <ToggleLeft size={22} color="var(--ink-muted)" />
                       )}
-                    </div>
-                  )}
+                    </button>
+                    {confirmDeleteId === issue.id ? (
+                      <button
+                        type="button"
+                        className="btn btn-danger-ghost"
+                        style={{
+                          fontWeight: 700,
+                          background: 'var(--right-soft)',
+                        }}
+                        onClick={() => {
+                          setConfirmDeleteId(null);
+                          onDeleteIssue(issue.id);
+                        }}
+                      >
+                        Confirm?
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-danger-ghost"
+                        aria-label={`Delete ${issue.title}`}
+                        onClick={() => setConfirmDeleteId(issue.id)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="weight-row" style={{ marginTop: 10 }}>
                   <span className="weight-label">Default Weight</span>
-                  {canEdit ? (
-                    <input
-                      type="range"
-                      min={1}
-                      max={10}
-                      value={issue.default_weight}
-                      className="weight-slider"
-                      onChange={(e) =>
-                        onUpdateIssue(issue.id, {
-                          default_weight: Number(e.target.value),
-                        })
-                      }
-                    />
-                  ) : (
-                    <span
-                      style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}
-                    >
-                      Customize per evaluation on the Rate tab
-                    </span>
-                  )}
+                  <input
+                    type="range"
+                    min={1}
+                    max={10}
+                    value={issue.default_weight}
+                    className="weight-slider"
+                    onChange={(e) =>
+                      onUpdateIssue(issue.id, {
+                        default_weight: Number(e.target.value),
+                      })
+                    }
+                  />
                   <span className="weight-badge">{issue.default_weight}×</span>
                 </div>
               </div>

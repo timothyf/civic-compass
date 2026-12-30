@@ -441,21 +441,18 @@ async function ensureUserProfile(user) {
   return { id: user.uid, ...profile };
 }
 
-async function listIssuesForUser(uid, activeOnly = false) {
+async function listIssuesForUser(_uid, activeOnly = false) {
   await ensureSeeded();
-  const [defaultSnap, customSnap] = await Promise.all([
-    db.collection('issues').where('isDefault', '==', true).get(),
-    uid ? db.collection('issues').where('ownerId', '==', uid).get() : Promise.resolve({ docs: [] }),
-  ]);
+  const defaultSnap = await db
+    .collection('issues')
+    .where('isDefault', '==', true)
+    .get();
 
-  const byId = new Map();
-  for (const doc of [...defaultSnap.docs, ...customSnap.docs]) {
-    byId.set(doc.id, { id: doc.id, ...doc.data() });
-  }
-
-  let items = Array.from(byId.values()).sort(
-    (a, b) => (a.position || 999) - (b.position || 999) || a.title.localeCompare(b.title)
-  );
+  let items = defaultSnap.docs
+    .map((doc) => ({ id: doc.id, ...doc.data() }))
+    .sort(
+      (a, b) => (a.position || 999) - (b.position || 999) || a.title.localeCompare(b.title)
+    );
   if (activeOnly) {
     items = items.filter((i) => i.active !== false);
   }
@@ -619,6 +616,12 @@ app.get('/api/v1/issues', optionalAuth, async (req, res) => {
 
 app.post('/api/v1/issues', requireAuth, async (req, res) => {
   try {
+    if (!isAdminUser(req.user)) {
+      return res.status(403).json({
+        error: 'Only an administrator can add political issues.',
+      });
+    }
+
     const input = req.body?.issue || {};
     const title = String(input.title || '').trim().slice(0, 120);
     const leftLabel = String(input.left_label || '').trim().slice(0, 140);
@@ -631,9 +634,6 @@ app.post('/api/v1/issues', requireAuth, async (req, res) => {
     if (!Number.isInteger(defaultWeight) || defaultWeight < 1 || defaultWeight > 10) {
       return res.status(422).json({ error: 'Default weight must be an integer between 1 and 10' });
     }
-
-    const admin = isAdminUser(req.user);
-    const isGlobal = admin && input.isDefault === true;
 
     const existing = await listIssuesForUser(req.user.uid, false);
     const nextPos = existing.reduce((m, i) => Math.max(m, i.position || 0), 0) + 1;
@@ -652,11 +652,9 @@ app.post('/api/v1/issues', requireAuth, async (req, res) => {
       default_weight: defaultWeight,
       position,
       active: input.active !== false,
-      isDefault: isGlobal,
-      ownerId: isGlobal ? '' : req.user.uid,
-      source_attribution: String(
-        input.source_attribution || (isGlobal ? 'Civic Compass' : 'Custom Issue')
-      )
+      isDefault: true,
+      ownerId: '',
+      source_attribution: String(input.source_attribution || 'Civic Compass')
         .trim()
         .slice(0, 120),
       createdAt: now,
@@ -672,20 +670,15 @@ app.post('/api/v1/issues', requireAuth, async (req, res) => {
 
 app.patch('/api/v1/issues/:id', requireAuth, async (req, res) => {
   try {
+    if (!isAdminUser(req.user)) {
+      return res.status(403).json({
+        error: 'Only an administrator can modify political issues.',
+      });
+    }
+
     const ref = db.collection('issues').doc(req.params.id);
     const snap = await ref.get();
     if (!snap.exists) return res.status(404).json({ error: 'Issue not found' });
-
-    const data = snap.data();
-    const canManage = data.isDefault
-      ? isAdminUser(req.user)
-      : data.ownerId === req.user.uid || isAdminUser(req.user);
-
-    if (!canManage) {
-      return res.status(403).json({
-        error: 'Global catalog issues can only be modified by an administrator.',
-      });
-    }
 
     const input = req.body?.issue || {};
     const patch = { updatedAt: new Date().toISOString() };
@@ -740,18 +733,16 @@ app.patch('/api/v1/issues/:id', requireAuth, async (req, res) => {
 
 app.delete('/api/v1/issues/:id', requireAuth, async (req, res) => {
   try {
+    if (!isAdminUser(req.user)) {
+      return res.status(403).json({
+        error: 'Only an administrator can delete political issues.',
+      });
+    }
+
     const ref = db.collection('issues').doc(req.params.id);
     const snap = await ref.get();
     if (!snap.exists) return res.status(404).json({ error: 'Issue not found' });
 
-    const data = snap.data();
-    const canDelete = data.isDefault
-      ? isAdminUser(req.user)
-      : data.ownerId === req.user.uid || isAdminUser(req.user);
-
-    if (!canDelete) {
-      return res.status(403).json({ error: 'Only your own custom issues can be deleted' });
-    }
     await ref.delete();
     res.status(204).end();
   } catch (err) {
