@@ -92,15 +92,26 @@ export async function signOutUser() {
   await signOut(auth);
 }
 
-export function subscribeUserData(onProfile, onAssessments) {
+export function subscribeUserData(
+  onProfile,
+  onAssessments,
+  onFriendshipsChanged,
+  onFriendGroupsChanged
+) {
   let unsubProfile = null;
   let unsubAssessments = null;
+  let unsubFriendships = null;
+  let unsubGroups = null;
 
   const cleanup = () => {
     if (unsubProfile) unsubProfile();
     if (unsubAssessments) unsubAssessments();
+    if (unsubFriendships) unsubFriendships();
+    if (unsubGroups) unsubGroups();
     unsubProfile = null;
     unsubAssessments = null;
+    unsubFriendships = null;
+    unsubGroups = null;
   };
 
   const unsubAuth = onAuthStateChanged(auth, (user) => {
@@ -137,6 +148,60 @@ export function subscribeUserData(onProfile, onAssessments) {
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'assessments')
     );
+
+    if (onFriendshipsChanged) {
+      let initialFriendships = true;
+      const friendshipsQuery = query(
+        collection(db, 'friendships'),
+        where('userIds', 'array-contains', user.uid)
+      );
+      unsubFriendships = onSnapshot(
+        friendshipsQuery,
+        (snap) => {
+          const isInitial = initialFriendships;
+          initialFriendships = false;
+          const added = isInitial
+            ? []
+            : snap
+                .docChanges()
+                .filter((c) => c.type === 'added')
+                .map((c) => ({ id: c.doc.id, ...c.doc.data() }));
+          onFriendshipsChanged({
+            isInitial,
+            added,
+            count: snap.size,
+          });
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'friendships')
+      );
+    }
+
+    if (onFriendGroupsChanged) {
+      let initialGroups = true;
+      const groupsQuery = query(
+        collection(db, 'friend_groups'),
+        where('memberIds', 'array-contains', user.uid)
+      );
+      unsubGroups = onSnapshot(
+        groupsQuery,
+        (snap) => {
+          const isInitial = initialGroups;
+          initialGroups = false;
+          const modified = isInitial
+            ? []
+            : snap
+                .docChanges()
+                .filter((c) => c.type === 'modified')
+                .map((c) => ({ id: c.doc.id, ...c.doc.data() }));
+          onFriendGroupsChanged({
+            isInitial,
+            modified,
+            count: snap.size,
+          });
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, 'friend_groups')
+      );
+    }
   });
 
   return () => {

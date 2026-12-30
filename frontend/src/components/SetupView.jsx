@@ -25,6 +25,8 @@ export default function SetupView({
   isAdmin = false,
   friends = [],
   friendGroups = [],
+  newFriendIds = new Set(),
+  onMarkFriendsSeen,
   onSignIn,
   onCreateIssue,
   onUpdateIssue,
@@ -218,7 +220,12 @@ export default function SetupView({
             role="tab"
             aria-selected={activeSubTab === 'issues'}
             className={`subtab-btn ${activeSubTab === 'issues' ? 'active' : ''}`}
-            onClick={() => setSubTab('issues')}
+            onClick={() => {
+              if (activeSubTab === 'friends' && newFriendIds.size > 0) {
+                onMarkFriendsSeen?.();
+              }
+              setSubTab('issues');
+            }}
           >
             <Sliders size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
             Manage Issues
@@ -233,6 +240,9 @@ export default function SetupView({
           >
             <Users size={13} style={{ marginRight: 5, verticalAlign: 'middle' }} />
             Friends &amp; Groups
+            {newFriendIds.size > 0 && (
+              <span className="new-friend-pill">{newFriendIds.size} new</span>
+            )}
           </button>
         </div>
       )}
@@ -875,6 +885,16 @@ export default function SetupView({
               <h3 style={{ margin: 0, fontSize: '0.98rem' }}>
                 Your Friends ({friends.length})
               </h3>
+              {newFriendIds.size > 0 && (
+                <button
+                  type="button"
+                  id="mark-friends-seen-btn"
+                  className="expand-btn"
+                  onClick={() => onMarkFriendsSeen?.()}
+                >
+                  Mark seen
+                </button>
+              )}
             </div>
 
             {friends.length === 0 ? (
@@ -913,6 +933,9 @@ export default function SetupView({
                     <div>
                       <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
                         {friend.display_name}
+                        {newFriendIds.has(friend.user_id) && (
+                          <span className="new-friend-pill">New</span>
+                        )}
                       </div>
                       <div
                         style={{

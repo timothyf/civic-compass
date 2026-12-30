@@ -1295,7 +1295,7 @@ function computePeerAlignment(myAssessment, peerAssessment) {
   return Number(Math.max(0, Math.min(100, 100 - diffSum / weightSum)).toFixed(1));
 }
 
-async function serializeFriend(friendUid, myAssessment, connectedAt) {
+async function serializeFriend(friendUid, myAssessment, connectedAt, requestedByMe = false) {
   const [userSnap, peerAssessment] = await Promise.all([
     db.collection('users').doc(friendUid).get(),
     latestAssessmentForUser(friendUid),
@@ -1310,6 +1310,7 @@ async function serializeFriend(friendUid, myAssessment, connectedAt) {
     leaning_label: peerAssessment ? peerAssessment.leaning_label : null,
     alignment_pct: computePeerAlignment(myAssessment, peerAssessment),
     connected_at: connectedAt || null,
+    requested_by_me: Boolean(requestedByMe),
   };
 }
 
@@ -1371,7 +1372,12 @@ app.get('/api/v1/friends', requireAuth, async (req, res) => {
         const data = doc.data();
         const otherUid = (data.userIds || []).find((id) => id !== req.user.uid);
         if (!otherUid) return null;
-        return serializeFriend(otherUid, myAssessment, data.createdAt);
+        return serializeFriend(
+          otherUid,
+          myAssessment,
+          data.createdAt,
+          data.requestedBy === req.user.uid
+        );
       })
     );
 
@@ -1427,7 +1433,8 @@ app.post('/api/v1/friends/connect', requireAuth, async (req, res) => {
     const friend = await serializeFriend(
       targetUid,
       myAssessment,
-      existing.exists ? existing.data().createdAt : now
+      existing.exists ? existing.data().createdAt : now,
+      existing.exists ? existing.data().requestedBy === req.user.uid : true
     );
 
     res.status(existing.exists ? 200 : 201).json({ friend });
@@ -1460,13 +1467,24 @@ app.delete('/api/v1/friends/:friendUid', requireAuth, async (req, res) => {
   }
 });
 
-// Serve built ReactJS frontend
+// Serve built ReactJS frontend (no-cache on index.html for instant mobile/PWA updates)
 const distDir = path.join(__dirname, 'frontend', 'dist');
-app.use(express.static(distDir));
+app.use(
+  express.static(distDir, {
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('index.html')) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+    },
+  })
+);
 app.get('/{*splat}', (req, res) => {
   if (req.path.startsWith('/api/')) {
     return res.status(404).json({ error: 'API route not found' });
   }
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.sendFile(path.join(distDir, 'index.html'));
 });
 

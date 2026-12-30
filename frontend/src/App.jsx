@@ -224,6 +224,43 @@ export default function App() {
     })();
   }, [authUser, pendingInviteCode, clearPendingInvite, showToast]);
 
+  const [seenFriendsAt, setSeenFriendsAt] = useState('');
+
+  useEffect(() => {
+    if (!authUser?.uid) {
+      setSeenFriendsAt('');
+      return;
+    }
+    try {
+      setSeenFriendsAt(
+        localStorage.getItem(`civic_compass_friends_seen_${authUser.uid}`) || ''
+      );
+    } catch {
+      setSeenFriendsAt('');
+    }
+  }, [authUser?.uid]);
+
+  const markFriendsSeen = useCallback(() => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    const nowIso = new Date().toISOString();
+    setSeenFriendsAt(nowIso);
+    try {
+      localStorage.setItem(`civic_compass_friends_seen_${uid}`, nowIso);
+    } catch {}
+  }, []);
+
+  const newFriendIds = new Set(
+    friends
+      .filter(
+        (f) =>
+          !f.requested_by_me &&
+          f.connected_at &&
+          (!seenFriendsAt || f.connected_at > seenFriendsAt)
+      )
+      .map((f) => f.user_id)
+  );
+
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (user) => {
       setAuthUser(user);
@@ -240,6 +277,34 @@ export default function App() {
           setHistory(liveAssessments);
           setAssessment(liveAssessments[0]);
         }
+      },
+      async ({ isInitial, added }) => {
+        if (isInitial) return;
+        try {
+          const friendsRes = await api.getFriends();
+          const updatedList = friendsRes.friends || [];
+          setFriends(updatedList);
+          const myUid = auth.currentUser?.uid;
+          const incoming = added.find((doc) => doc.requestedBy && doc.requestedBy !== myUid);
+          if (incoming) {
+            const matched = updatedList.find((f) => f.user_id === incoming.requestedBy);
+            showToast(
+              `${matched?.display_name || 'A friend'} just connected via your invite!`
+            );
+          }
+        } catch {}
+      },
+      async ({ isInitial, modified }) => {
+        if (isInitial) return;
+        try {
+          const groupsRes = await api.getFriendGroups();
+          const updatedGroups = groupsRes.friend_groups || [];
+          setFriendGroups(updatedGroups);
+          if (modified.length > 0) {
+            const gName = modified[0].name || 'your friend group';
+            showToast(`New member update in ${gName}!`);
+          }
+        } catch {}
       }
     );
 
@@ -247,7 +312,7 @@ export default function App() {
       unsubAuth();
       unsubLive();
     };
-  }, [loadData]);
+  }, [loadData, showToast]);
 
   const ensureSignedIn = async () => {
     if (auth.currentUser) return auth.currentUser;
@@ -676,6 +741,8 @@ export default function App() {
                   isAdmin={Boolean(profile?.is_admin)}
                   friends={friends}
                   friendGroups={friendGroups}
+                  newFriendIds={newFriendIds}
+                  onMarkFriendsSeen={markFriendsSeen}
                   onSignIn={handleSignInClick}
                   onCreateIssue={handleCreateIssue}
                   onUpdateIssue={handleUpdateIssue}
@@ -697,7 +764,10 @@ export default function App() {
             type="button"
             id="nav-tab-rate"
             className={`nav-item ${activeTab === 'rate' ? 'active' : ''}`}
-            onClick={() => setActiveTab('rate')}
+            onClick={() => {
+              if (activeTab === 'setup' && newFriendIds.size > 0) markFriendsSeen();
+              setActiveTab('rate');
+            }}
           >
             <SlidersHorizontal size={20} />
             <span>Rate</span>
@@ -707,7 +777,10 @@ export default function App() {
             type="button"
             id="nav-tab-score"
             className={`nav-item ${activeTab === 'score' ? 'active' : ''}`}
-            onClick={() => setActiveTab('score')}
+            onClick={() => {
+              if (activeTab === 'setup' && newFriendIds.size > 0) markFriendsSeen();
+              setActiveTab('score');
+            }}
           >
             <BarChart3 size={20} />
             <span>Score</span>
@@ -717,7 +790,10 @@ export default function App() {
             type="button"
             id="nav-tab-match"
             className={`nav-item ${activeTab === 'match' ? 'active' : ''}`}
-            onClick={() => setActiveTab('match')}
+            onClick={() => {
+              if (activeTab === 'setup' && newFriendIds.size > 0) markFriendsSeen();
+              setActiveTab('match');
+            }}
           >
             <Users size={20} />
             <span>Match</span>
@@ -730,6 +806,11 @@ export default function App() {
             onClick={() => setActiveTab('setup')}
           >
             <Settings size={20} />
+            {newFriendIds.size > 0 && (
+              <span className="nav-badge" aria-label={`${newFriendIds.size} new friends`}>
+                {newFriendIds.size}
+              </span>
+            )}
             <span>{profile?.is_admin ? 'Admin' : 'Friends'}</span>
           </button>
         </nav>
