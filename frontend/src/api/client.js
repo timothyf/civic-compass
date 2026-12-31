@@ -115,4 +115,11 @@ export const api = {
     request(`/friends/${encodeURIComponent(friendUid)}`, {
       method: 'DELETE',
     }),
+
+  logVisit: (path) =>
+    request('/events/visit', {
+      method: 'POST',
+      body: JSON.stringify({ path }),
+    }).catch(() => {}),
+  getAdminOverview: () => request('/admin/overview'),
 };

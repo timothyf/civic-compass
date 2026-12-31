@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Compass,
   ExternalLink,
+  LayoutDashboard,
   LogIn,
   LogOut,
   Settings,
@@ -25,9 +26,11 @@ import RateIssuesView from './components/RateIssuesView';
 import ScoreResultsView from './components/ScoreResultsView';
 import CandidateMatchView from './components/CandidateMatchView';
 import SetupView from './components/SetupView';
+import AdminConsoleView from './components/AdminConsoleView';
 import { leaningTone } from './utils/scoring';
 
 const PENDING_INVITE_KEY = 'civic_compass_pending_invite';
+const VISIT_LOGGED_KEY = 'civic_compass_visit_logged';
 
 function readInitialPendingInvite() {
   try {
@@ -54,13 +57,39 @@ function readInitialPendingInvite() {
 }
 
 export default function App() {
+  const [isAdminRoute, setIsAdminRoute] = useState(() =>
+    window.location.pathname.startsWith('/admin')
+  );
   const [activeTab, setActiveTab] = useState('rate');
   const [loading, setLoading] = useState(true);
+  const [authResolved, setAuthResolved] = useState(false);
   const [error, setError] = useState(null);
   const [toast, setToast] = useState(null);
 
   const [authUser, setAuthUser] = useState(null);
   const [authFallbackUrl, setAuthFallbackUrl] = useState(null);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setIsAdminRoute(window.location.pathname.startsWith('/admin'));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const openAdminConsole = useCallback(() => {
+    if (!window.location.pathname.startsWith('/admin')) {
+      window.history.pushState({}, '', '/admin');
+    }
+    setIsAdminRoute(true);
+  }, []);
+
+  const closeAdminConsole = useCallback(() => {
+    if (window.location.pathname.startsWith('/admin')) {
+      window.history.pushState({}, '', '/');
+    }
+    setIsAdminRoute(false);
+  }, []);
 
   const [pendingInviteCode, setPendingInviteCode] = useState(() =>
     readInitialPendingInvite()
@@ -262,10 +291,11 @@ export default function App() {
   );
 
   useEffect(() => {
-    const unsubAuth = onAuthStateChanged(auth, (user) => {
+    const unsubAuth = onAuthStateChanged(auth, async (user) => {
       setAuthUser(user);
       if (user) setAuthFallbackUrl(null);
-      loadData(user, false);
+      await loadData(user, false);
+      setAuthResolved(true);
     });
 
     const unsubLive = subscribeUserData(
@@ -313,6 +343,18 @@ export default function App() {
       unsubLive();
     };
   }, [loadData, showToast]);
+
+  // Log one visit per browser session (skipping /admin console visits)
+  useEffect(() => {
+    if (!authResolved || isAdminRoute) return;
+    try {
+      if (sessionStorage.getItem(VISIT_LOGGED_KEY)) return;
+      sessionStorage.setItem(VISIT_LOGGED_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+    api.logVisit(window.location.pathname || '/');
+  }, [authResolved, isAdminRoute]);
 
   const ensureSignedIn = async () => {
     if (auth.currentUser) return auth.currentUser;
@@ -542,6 +584,33 @@ export default function App() {
       ? 'var(--right-primary)'
       : 'var(--center-primary)';
 
+  if (isAdminRoute) {
+    return (
+      <>
+        {toast && (
+          <div
+            className="toast"
+            role="status"
+            aria-live="polite"
+            style={{ position: 'fixed', top: 14, right: 20, zIndex: 100 }}
+          >
+            <CheckCircle2 size={15} />
+            <span>{toast}</span>
+          </div>
+        )}
+        <AdminConsoleView
+          authUser={authUser}
+          authLoading={!authResolved || loading}
+          isAdmin={Boolean(profile?.is_admin)}
+          onSignIn={handleSignInClick}
+          onSignOut={handleSignOutClick}
+          onExitConsole={closeAdminConsole}
+          onToggleIssueVisibility={handleUpdateIssue}
+        />
+      </>
+    );
+  }
+
   return (
     <div className="app-viewport">
       <div className="app-shell">
@@ -557,6 +626,24 @@ export default function App() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {profile?.is_admin && (
+              <button
+                type="button"
+                id="header-admin-console-btn"
+                className="header-score-chip"
+                onClick={openAdminConsole}
+                title="Open Web Admin Analytics Console"
+                style={{
+                  borderColor: 'rgba(35, 108, 78, 0.35)',
+                  background: 'var(--success-soft)',
+                  color: 'var(--success)',
+                }}
+              >
+                <LayoutDashboard size={13} />
+                <span>Console</span>
+              </button>
+            )}
+
             {savedScore !== null && savedScore !== undefined && (
               <button
                 type="button"
@@ -743,6 +830,7 @@ export default function App() {
                   friendGroups={friendGroups}
                   newFriendIds={newFriendIds}
                   onMarkFriendsSeen={markFriendsSeen}
+                  onOpenAdminConsole={openAdminConsole}
                   onSignIn={handleSignInClick}
                   onCreateIssue={handleCreateIssue}
                   onUpdateIssue={handleUpdateIssue}

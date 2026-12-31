@@ -4,6 +4,7 @@ import {
   Check,
   Eye,
   EyeOff,
+  LayoutDashboard,
   LogIn,
   Pencil,
   Plus,
@@ -27,6 +28,7 @@ export default function SetupView({
   friendGroups = [],
   newFriendIds = new Set(),
   onMarkFriendsSeen,
+  onOpenAdminConsole,
   onSignIn,
   onCreateIssue,
   onUpdateIssue,
@@ -253,20 +255,34 @@ export default function SetupView({
             className="card-subtle"
             style={{
               display: 'flex',
-              alignItems: 'center',
-              gap: 8,
+              flexDirection: 'column',
+              gap: 10,
               fontSize: '0.78rem',
               color: 'var(--success)',
               background: 'var(--success-soft)',
               borderColor: 'rgba(35, 108, 78, 0.22)',
             }}
           >
-            <ShieldCheck size={16} style={{ flexShrink: 0 }} />
-            <span>
-              <strong>Admin mode active</strong> — toggle any issue{' '}
-              <strong>Visible</strong> or <strong>Hidden</strong> to control
-              what regular users see and rate.
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ShieldCheck size={16} style={{ flexShrink: 0 }} />
+              <span>
+                <strong>Admin mode active</strong> — toggle any issue{' '}
+                <strong>Visible</strong> or <strong>Hidden</strong> to control
+                what regular users see and rate.
+              </span>
+            </div>
+            {onOpenAdminConsole && (
+              <button
+                type="button"
+                id="open-admin-console-banner-btn"
+                className="btn btn-primary btn-sm"
+                style={{ alignSelf: 'flex-start' }}
+                onClick={onOpenAdminConsole}
+              >
+                <LayoutDashboard size={14} />
+                Open Web Analytics Console
+              </button>
+            )}
           </div>
 
           <div

@@ -251,6 +251,38 @@
         }
       },
       "required": ["userIds", "requestedBy", "status", "createdAt"]
+    },
+    "UsageEvent": {
+      "title": "Application Usage Event",
+      "description": "Server-recorded analytics event for Admin Console usage tracking.",
+      "type": "object",
+      "properties": {
+        "event_type": {
+          "type": "string",
+          "description": "Event name (app_visit, assessment_saved, friend_connected, group_created, group_joined, candidate_created)",
+          "maxLength": 60
+        },
+        "uid": {
+          "type": "string",
+          "description": "Actor Firebase Auth UID if authenticated",
+          "maxLength": 128
+        },
+        "actor_name": {
+          "type": "string",
+          "description": "Actor display name snapshot",
+          "maxLength": 80
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short human-readable event detail",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp when event occurred"
+        }
+      },
+      "required": ["event_type", "createdAt"]
     }
   },
   "firestore": {
@@ -277,6 +309,10 @@
     "/friendships/{friendshipId}": {
       "schema": "Friendship",
       "description": "Participant-scoped 1-on-1 friendships connected via personal share codes"
+    },
+    "/usage_events/{eventId}": {
+      "schema": "UsageEvent",
+      "description": "Server-only usage analytics events read exclusively by Admin API"
     }
   }
 }

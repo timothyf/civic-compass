@@ -7,14 +7,16 @@ rules_version = '2';
 // - Collection candidate_profiles (ID: auto or sample-*) -> fields: name: string (<=120), affiliation_label: string (<=80), office: string (<=80), bio: string (<=600), source_url: string (<=300), is_sample: bool, ownerId: string (<=128), positions: map
 // - Collection friend_groups (ID: auto) -> fields: name: string (<=80), ownerId: string (<=128, immutable), invite_code: string (GRP-XXXXX, immutable), memberIds: list (unique UIDs), createdAt: string
 // - Collection friendships (ID: sorted uidA_uidB) -> fields: userIds: list (2 unique UIDs), requestedBy: string (<=128), status: string (<=20), createdAt: string
+// - Collection usage_events (ID: auto) -> fields: event_type: string (<=60), uid: string (<=128), actor_name: string (<=80), summary: string (<=200), createdAt: string
 //
 // Access Matrix (All mutations are server-authoritative via Firebase Admin SDK with verifyIdToken in server.js):
-// - users/{userId}: get -> owner only; list -> denied (protects email PII); create/update/delete -> server only (denied to clients)
-// - issues/{issueId}: get/list -> authenticated users for isDefault == true or ownerId == request.auth.uid; create/update/delete -> server only
+// - users/{userId}: get -> owner only; list -> denied (protects email PII); create/update/delete -> server only
+// - issues/{issueId}: get/list -> authenticated users for visible global issues (isDefault == true && active == true) or verified admin; create/update/delete -> server only
 // - assessments/{assessmentId}: get/list -> authenticated owner (resource.data.ownerId == request.auth.uid); create/update/delete -> server only
 // - candidate_profiles/{profileId}: get/list -> authenticated users for is_sample == true or ownerId == request.auth.uid; create/update/delete -> server only
 // - friend_groups/{groupId}: get/list -> authenticated group members (request.auth.uid in resource.data.memberIds); create/update/delete -> server only
 // - friendships/{friendshipId}: get/list -> authenticated participants (request.auth.uid in resource.data.userIds); create/update/delete -> server only
+// - usage_events/{eventId}: read/write -> server only (denied to all clients; read by verified Admin via Admin SDK API)
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -26,6 +28,12 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isAuthenticated()
+        && request.auth.token.email == 'timothyf@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId);
       allow list: if false;
@@ -35,10 +43,12 @@ service cloud.firestore {
     match /issues/{issueId} {
       allow get: if isAuthenticated()
         && resource != null
-        && (resource.data.get('isDefault', false) == true
-          || resource.data.get('ownerId', '') == request.auth.uid);
+        && (isAdmin()
+          || (resource.data.get('isDefault', false) == true
+              && resource.data.get('active', false) == true));
       allow list: if isAuthenticated()
-        && (resource.data.isDefault == true || resource.data.ownerId == request.auth.uid);
+        && (isAdmin()
+          || (resource.data.isDefault == true && resource.data.active == true));
       allow create, update, delete: if false;
     }
 
@@ -79,6 +89,10 @@ service cloud.firestore {
       allow list: if isAuthenticated()
         && (request.auth.uid in resource.data.userIds);
       allow create, update, delete: if false;
+    }
+
+    match /usage_events/{eventId} {
+      allow read, write: if false;
     }
 
     match /{document=**} {

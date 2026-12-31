@@ -635,6 +635,25 @@ function isAdminUser(user) {
   );
 }
 
+function requireAdmin(req, res, next) {
+  if (!isAdminUser(req.user)) {
+    return res.status(403).json({ error: 'Administrator access required' });
+  }
+  next();
+}
+
+function recordUsageEvent({ event_type, uid = '', actor_name = '', summary = '' }) {
+  db.collection('usage_events')
+    .add({
+      event_type: String(event_type || 'unknown').slice(0, 60),
+      uid: String(uid || '').slice(0, 128),
+      actor_name: String(actor_name || '').slice(0, 80),
+      summary: String(summary || '').slice(0, 200),
+      createdAt: new Date().toISOString(),
+    })
+    .catch(() => {});
+}
+
 // --- Auth Middleware (Firebase Admin SDK verifyIdToken) ---
 async function verifyBearer(req) {
   const header = req.headers.authorization || '';
@@ -1103,6 +1122,13 @@ app.post('/api/v1/assessments', requireAuth, async (req, res) => {
     const saved = { id: ref.id, ...docData };
     const alignments = await listMatchedCandidates(req.user.uid, saved);
 
+    recordUsageEvent({
+      event_type: 'assessment_saved',
+      uid: req.user.uid,
+      actor_name: req.user.name,
+      summary: `${saved.leaning_label} (${saved.total_normalized_score.toFixed(1)}/100 · ${saved.rated_count} issues)`,
+    });
+
     res.status(201).json({ assessment: saved, candidate_alignments: alignments });
   } catch (err) {
     res.status(422).json({ error: err.message });
@@ -1149,6 +1175,12 @@ app.post('/api/v1/candidates', requireAuth, async (req, res) => {
     };
 
     const ref = await db.collection('candidate_profiles').add(docData);
+    recordUsageEvent({
+      event_type: 'candidate_created',
+      uid: req.user.uid,
+      actor_name: req.user.name,
+      summary: `Added custom candidate "${name}"`,
+    });
     const matched = (await listMatchedCandidates(req.user.uid)).find((c) => c.id === ref.id);
     res.status(201).json({ candidate: matched || { id: ref.id, ...docData } });
   } catch (err) {
@@ -1243,6 +1275,12 @@ app.post('/api/v1/friend_groups', requireAuth, async (req, res) => {
     };
     const ref = await db.collection('friend_groups').add(docData);
     const snap = await ref.get();
+    recordUsageEvent({
+      event_type: 'group_created',
+      uid: req.user.uid,
+      actor_name: req.user.name,
+      summary: `Created group "${name}" (${docData.invite_code})`,
+    });
     res.status(201).json({ friend_group: await serializeFriendGroup(snap, req.user.uid) });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1270,6 +1308,12 @@ app.post('/api/v1/friend_groups/join', requireAuth, async (req, res) => {
       memberIds: FieldValue.arrayUnion(req.user.uid),
     });
     const updated = await groupRef.get();
+    recordUsageEvent({
+      event_type: 'group_joined',
+      uid: req.user.uid,
+      actor_name: req.user.name,
+      summary: `Joined group "${updated.data()?.name || code}"`,
+    });
     res.json({ friend_group: await serializeFriendGroup(updated, req.user.uid) });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1427,6 +1471,12 @@ app.post('/api/v1/friends/connect', requireAuth, async (req, res) => {
         status: 'accepted',
         createdAt: now,
       });
+      recordUsageEvent({
+        event_type: 'friend_connected',
+        uid: req.user.uid,
+        actor_name: req.user.name,
+        summary: `Connected with ${userSnap.docs[0].data()?.display_name || code}`,
+      });
     }
 
     const myAssessment = await latestAssessmentForUser(req.user.uid);
@@ -1462,6 +1512,401 @@ app.delete('/api/v1/friends/:friendUid', requireAuth, async (req, res) => {
 
     await ref.delete();
     res.status(204).end();
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Usage Telemetry & Admin Analytics Console API ---
+app.post('/api/v1/events/visit', optionalAuth, (req, res) => {
+  const visitPath = String(req.body?.path || '/').slice(0, 80);
+  recordUsageEvent({
+    event_type: 'app_visit',
+    uid: req.user?.uid || '',
+    actor_name: req.user?.name || 'Visitor',
+    summary: `Visited ${visitPath}`,
+  });
+  res.status(204).end();
+});
+
+const LEANING_BANDS = [
+  'Strongly Left',
+  'Left-Leaning',
+  'Center-Left',
+  'Balanced / Center',
+  'Center-Right',
+  'Right-Leaning',
+  'Strongly Right',
+];
+
+app.get('/api/v1/admin/overview', requireAuth, requireAdmin, async (_req, res) => {
+  try {
+    await ensureSeeded();
+
+    const [
+      usersSnap,
+      assessmentsSnap,
+      issuesSnap,
+      candidatesSnap,
+      friendshipsSnap,
+      groupsSnap,
+      eventsSnap,
+    ] = await Promise.all([
+      db.collection('users').get(),
+      db.collection('assessments').get(),
+      db.collection('issues').where('isDefault', '==', true).get(),
+      db.collection('candidate_profiles').get(),
+      db.collection('friendships').get(),
+      db.collection('friend_groups').get(),
+      db.collection('usage_events').get(),
+    ]);
+
+    const nowMs = Date.now();
+    const sevenDaysAgoMs = nowMs - 7 * 24 * 60 * 60 * 1000;
+    const fourteenDaysAgoMs = nowMs - 14 * 24 * 60 * 60 * 1000;
+
+    // Build 14-day UTC buckets
+    const dailyMap = new Map();
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(nowMs - i * 24 * 60 * 60 * 1000);
+      const key = d.toISOString().slice(0, 10);
+      const label = d.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'UTC',
+      });
+      dailyMap.set(key, {
+        date: key,
+        label,
+        assessments: 0,
+        new_users: 0,
+        visits: 0,
+        social: 0,
+      });
+    }
+
+    // Index friendships and groups per user
+    const friendCountByUid = new Map();
+    for (const doc of friendshipsSnap.docs) {
+      const ids = Array.isArray(doc.data().userIds) ? doc.data().userIds : [];
+      for (const uid of ids) {
+        friendCountByUid.set(uid, (friendCountByUid.get(uid) || 0) + 1);
+      }
+    }
+
+    const groupCountByUid = new Map();
+    for (const doc of groupsSnap.docs) {
+      const ids = Array.isArray(doc.data().memberIds) ? doc.data().memberIds : [];
+      for (const uid of ids) {
+        groupCountByUid.set(uid, (groupCountByUid.get(uid) || 0) + 1);
+      }
+    }
+
+    // Process assessments & issue rating statistics
+    const assessmentsByUid = new Map();
+    const issueStats = new Map();
+    let totalScale5 = 0;
+    let totalScale10 = 0;
+    let assessments7d = 0;
+    const activeUids7d = new Set();
+
+    const allAssessments = assessmentsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    for (const a of allAssessments) {
+      const uid = a.ownerId;
+      if (uid) {
+        if (!assessmentsByUid.has(uid)) assessmentsByUid.set(uid, []);
+        assessmentsByUid.get(uid).push(a);
+      }
+
+      const tsStr = a.completed_at || a.created_at || '';
+      const tsMs = tsStr ? Date.parse(tsStr) : 0;
+      if (tsMs >= sevenDaysAgoMs) {
+        assessments7d += 1;
+        if (uid) activeUids7d.add(uid);
+      }
+      const dayKey = tsStr.slice(0, 10);
+      if (dailyMap.has(dayKey)) {
+        dailyMap.get(dayKey).assessments += 1;
+      }
+
+      for (const r of Array.isArray(a.ratings) ? a.ratings : []) {
+        const iid = String(r.issue_id);
+        if (!issueStats.has(iid)) {
+          issueStats.set(iid, {
+            times_rated: 0,
+            norm_sum: 0,
+            weight_sum: 0,
+            scale_5_count: 0,
+            scale_10_count: 0,
+          });
+        }
+        const st = issueStats.get(iid);
+        st.times_rated += 1;
+        st.norm_sum += Number(r.normalized_score) || 0;
+        st.weight_sum += Number(r.weight) || 0;
+        if (Number(r.scale_max) === 10) {
+          st.scale_10_count += 1;
+          totalScale10 += 1;
+        } else {
+          st.scale_5_count += 1;
+          totalScale5 += 1;
+        }
+      }
+    }
+
+    // Process usage events
+    let visits14d = 0;
+    const allEvents = eventsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    for (const ev of allEvents) {
+      const tsStr = ev.createdAt || '';
+      const tsMs = tsStr ? Date.parse(tsStr) : 0;
+      if (tsMs >= sevenDaysAgoMs && ev.uid) {
+        activeUids7d.add(ev.uid);
+      }
+      const dayKey = tsStr.slice(0, 10);
+      const bucket = dailyMap.get(dayKey);
+      if (ev.event_type === 'app_visit') {
+        if (tsMs >= fourteenDaysAgoMs) visits14d += 1;
+        if (bucket) bucket.visits += 1;
+      } else if (
+        ['friend_connected', 'group_created', 'group_joined'].includes(ev.event_type)
+      ) {
+        if (bucket) bucket.social += 1;
+      }
+    }
+
+    // Process users directory & leaning distribution (using each user's latest evaluation)
+    const usersById = new Map();
+    const leaningCounts = new Map(LEANING_BANDS.map((b) => [b, 0]));
+    const latestScores = [];
+
+    const usersList = usersSnap.docs.map((doc) => {
+      const u = doc.data();
+      const uid = doc.id;
+      const userAssessments = (assessmentsByUid.get(uid) || []).sort((a, b) =>
+        String(b.completed_at || '').localeCompare(String(a.completed_at || ''))
+      );
+      const latest = userAssessments[0] || null;
+
+      if (latest) {
+        latestScores.push(Number(latest.total_normalized_score));
+        const band = latest.leaning_label || leaningLabel(latest.total_normalized_score);
+        if (leaningCounts.has(band)) {
+          leaningCounts.set(band, leaningCounts.get(band) + 1);
+        }
+      }
+
+      const createdStr = u.createdAt || '';
+      const dayKey = createdStr.slice(0, 10);
+      if (dailyMap.has(dayKey)) {
+        dailyMap.get(dayKey).new_users += 1;
+      }
+      if (createdStr && Date.parse(createdStr) >= sevenDaysAgoMs) {
+        activeUids7d.add(uid);
+      }
+
+      const lastActive = [
+        u.updatedAt || '',
+        u.createdAt || '',
+        latest?.completed_at || '',
+      ]
+        .filter(Boolean)
+        .sort()
+        .pop() || null;
+
+      const row = {
+        uid,
+        display_name: u.display_name || 'Member',
+        email: u.email || '',
+        share_code: u.share_code || '',
+        created_at: u.createdAt || null,
+        last_active_at: lastActive,
+        assessment_count: userAssessments.length,
+        latest_normalized_score: latest ? Number(latest.total_normalized_score) : null,
+        latest_leaning_label: latest ? latest.leaning_label : null,
+        latest_assessment_at: latest ? latest.completed_at : null,
+        friend_count: friendCountByUid.get(uid) || 0,
+        group_count: groupCountByUid.get(uid) || 0,
+        is_admin:
+          Boolean(u.email) && String(u.email).toLowerCase() === ADMIN_EMAIL,
+      };
+      usersById.set(uid, row);
+      return row;
+    });
+
+    usersList.sort((a, b) =>
+      String(b.last_active_at || '').localeCompare(String(a.last_active_at || ''))
+    );
+
+    // Issue analytics
+    const issueAnalytics = issuesSnap.docs
+      .map((doc) => {
+        const d = doc.data();
+        const st = issueStats.get(doc.id) || {
+          times_rated: 0,
+          norm_sum: 0,
+          weight_sum: 0,
+          scale_5_count: 0,
+          scale_10_count: 0,
+        };
+        return {
+          id: doc.id,
+          position: d.position || 999,
+          title: d.title,
+          category: d.category,
+          summary: d.summary || '',
+          left_label: d.left_label,
+          right_label: d.right_label,
+          source_attribution: d.source_attribution || '',
+          active: d.active !== false,
+          default_weight: d.default_weight,
+          times_rated: st.times_rated,
+          avg_normalized_score:
+            st.times_rated > 0
+              ? Number((st.norm_sum / st.times_rated).toFixed(1))
+              : null,
+          avg_user_weight:
+            st.times_rated > 0
+              ? Number((st.weight_sum / st.times_rated).toFixed(1))
+              : null,
+          scale_5_count: st.scale_5_count,
+          scale_10_count: st.scale_10_count,
+        };
+      })
+      .sort((a, b) => a.position - b.position || a.title.localeCompare(b.title));
+
+    // Friend groups overview
+    const friendGroupsList = groupsSnap.docs
+      .map((doc) => {
+        const g = doc.data();
+        const memberIds = Array.isArray(g.memberIds) ? g.memberIds : [];
+        const members = memberIds.map((uid) => {
+          const u = usersById.get(uid);
+          return {
+            uid,
+            display_name: u?.display_name || 'Member',
+            latest_normalized_score: u?.latest_normalized_score ?? null,
+            leaning_label: u?.latest_leaning_label ?? null,
+          };
+        });
+        const scored = members
+          .map((m) => m.latest_normalized_score)
+          .filter((v) => v !== null);
+        const avg =
+          scored.length > 0
+            ? Number((scored.reduce((a, b) => a + b, 0) / scored.length).toFixed(1))
+            : null;
+        return {
+          id: doc.id,
+          name: g.name,
+          invite_code: g.invite_code,
+          member_count: memberIds.length,
+          average_normalized_score: avg,
+          created_at: g.createdAt || null,
+          members,
+        };
+      })
+      .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+
+    // Recent activity feed (combine usage_events + backfill recent assessments/signups if events are sparse)
+    let recentActivity = allEvents.map((e) => ({
+      id: e.id,
+      event_type: e.event_type,
+      actor_name: e.actor_name || usersById.get(e.uid)?.display_name || 'Visitor',
+      summary: e.summary || '',
+      created_at: e.createdAt || '',
+    }));
+
+    if (recentActivity.length < 10) {
+      const existingKeys = new Set(
+        recentActivity.map((e) => `${e.event_type}:${e.created_at.slice(0, 19)}`)
+      );
+      for (const a of allAssessments) {
+        const ts = a.completed_at || a.created_at || '';
+        const key = `assessment_saved:${ts.slice(0, 19)}`;
+        if (ts && !existingKeys.has(key)) {
+          recentActivity.push({
+            id: `assess-${a.id}`,
+            event_type: 'assessment_saved',
+            actor_name: usersById.get(a.ownerId)?.display_name || 'Member',
+            summary: `${a.leaning_label} (${Number(a.total_normalized_score).toFixed(1)}/100 · ${a.rated_count} issues)`,
+            created_at: ts,
+          });
+        }
+      }
+      for (const u of usersList) {
+        if (u.created_at) {
+          recentActivity.push({
+            id: `user-${u.uid}`,
+            event_type: 'user_joined',
+            actor_name: u.display_name,
+            summary: `Created account (${u.share_code})`,
+            created_at: u.created_at,
+          });
+        }
+      }
+    }
+
+    recentActivity = recentActivity
+      .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+      .slice(0, 40);
+
+    const totalRatings = totalScale5 + totalScale10;
+    const customCandidatesCount = candidatesSnap.docs.filter(
+      (d) => !d.data().is_sample
+    ).length;
+
+    const usersWithEval = usersList.filter((u) => u.assessment_count > 0).length;
+    const communityAvg =
+      latestScores.length > 0
+        ? Number(
+            (latestScores.reduce((a, b) => a + b, 0) / latestScores.length).toFixed(1)
+          )
+        : null;
+
+    const leaningDistribution = LEANING_BANDS.map((band) => {
+      const count = leaningCounts.get(band) || 0;
+      const pct =
+        latestScores.length > 0
+          ? Number(((count / latestScores.length) * 100).toFixed(1))
+          : 0;
+      return { label: band, count, pct };
+    });
+
+    res.json({
+      generated_at: new Date().toISOString(),
+      kpis: {
+        total_users: usersList.length,
+        active_users_7d: activeUids7d.size,
+        users_with_evaluations: usersWithEval,
+        total_assessments: allAssessments.length,
+        assessments_7d: assessments7d,
+        avg_assessments_per_active_user:
+          usersWithEval > 0
+            ? Number((allAssessments.length / usersWithEval).toFixed(1))
+            : 0,
+        visible_issues: issueAnalytics.filter((i) => i.active).length,
+        total_issues: issueAnalytics.length,
+        total_friendships: friendshipsSnap.size,
+        total_friend_groups: groupsSnap.size,
+        custom_candidates: customCandidatesCount,
+        total_visits_14d: visits14d,
+        total_issue_ratings: totalRatings,
+        scale_5_pct:
+          totalRatings > 0 ? Number(((totalScale5 / totalRatings) * 100).toFixed(1)) : 0,
+        scale_10_pct:
+          totalRatings > 0 ? Number(((totalScale10 / totalRatings) * 100).toFixed(1)) : 0,
+        community_avg_normalized: communityAvg,
+        community_avg_label:
+          communityAvg !== null ? leaningLabel(communityAvg) : null,
+      },
+      daily_series: Array.from(dailyMap.values()),
+      leaning_distribution: leaningDistribution,
+      issue_analytics: issueAnalytics,
+      users: usersList,
+      friend_groups: friendGroupsList,
+      recent_activity: recentActivity,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
