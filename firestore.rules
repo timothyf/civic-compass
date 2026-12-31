@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // Assumed Data Model:
-// - Collection users (ID: Firebase Auth uid) -> fields: uid: string (<=128, immutable), display_name: string (<=80), email: string (<=160), share_code: string (CC-XXXXXX, immutable), createdAt: string, updatedAt: string
+// - Collection users (ID: Firebase Auth uid) -> fields: uid: string (<=128, immutable), display_name: string (<=80), email: string (<=160), auth_provider: string (<=40), share_code: string (CC-XXXXXX, immutable), createdAt: string, updatedAt: string
 // - Collection issues (ID: auto or default-*) -> fields: slug: string (<=100), title: string (<=120), category: string (<=60), summary: string (<=500), left_label: string (<=140), right_label: string (<=140), default_weight: int (1..10), position: int, active: bool, isDefault: bool, ownerId: string (<=128), source_attribution: string (<=120)
 // - Collection assessments (ID: auto) -> fields: ownerId: string (<=128, immutable), title: string (<=120), total_normalized_score: number (0..100), spectrum_score: number (-100..100), leaning_label: string (<=60), total_weight: int, rated_count: int, ratings: list, completed_at: string
 // - Collection candidate_profiles (ID: auto or sample-*) -> fields: name: string (<=120), affiliation_label: string (<=80), office: string (<=80), bio: string (<=600), source_url: string (<=300), is_sample: bool, ownerId: string (<=128), positions: map
@@ -30,8 +30,8 @@ service cloud.firestore {
 
     function isAdmin() {
       return isAuthenticated()
-        && request.auth.token.email == 'timothyf@gmail.com'
-        && request.auth.token.email_verified == true;
+        && request.auth.token.get('email', '') == 'timothyf@gmail.com'
+        && request.auth.token.get('email_verified', false) == true;
     }
 
     match /users/{userId} {

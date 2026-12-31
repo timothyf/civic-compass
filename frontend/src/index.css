@@ -1473,3 +1473,212 @@ select {
 .spin {
   animation: spinAnim 0.8s linear infinite;
 }
+
+/* --- Multi-Provider Auth Modal --- */
+.auth-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(23, 29, 41, 0.52);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.auth-modal-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: authModalIn 160ms ease-out;
+}
+
+@keyframes authModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.auth-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.auth-modal-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.auth-modal-subtitle {
+  margin: 3px 0 0;
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+  line-height: 1.35;
+}
+
+.auth-provider-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auth-provider-btn {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: transform var(--transition-fast), opacity var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.auth-provider-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.auth-provider-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.auth-provider-google {
+  background: #ffffff;
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+}
+
+.auth-provider-google:hover:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.auth-provider-apple {
+  background: #111827;
+  color: #ffffff;
+  border: 1px solid #111827;
+}
+
+.auth-provider-apple:hover:not(:disabled) {
+  background: #1f2937;
+}
+
+.auth-provider-facebook {
+  background: #1877f2;
+  color: #ffffff;
+  border: 1px solid #1877f2;
+}
+
+.auth-provider-facebook:hover:not(:disabled) {
+  background: #166fe5;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-hairline);
+}
+
+.auth-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.auth-input-icon {
+  position: absolute;
+  left: 11px;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.auth-input-padded {
+  width: 100%;
+  padding-left: 34px;
+}
+
+.auth-link-btn {
+  border: none;
+  background: transparent;
+  color: var(--left-primary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.auth-link-btn:hover {
+  text-decoration: underline;
+}
+
+.auth-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.auth-alert-error {
+  background: var(--right-soft);
+  border: 1px solid var(--right-border);
+  color: var(--right-primary);
+}
+
+.auth-alert-success {
+  background: var(--success-soft);
+  border: 1px solid rgba(35, 108, 78, 0.25);
+  color: var(--success);
+}
+
+.admin-provider-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-hairline);
+  white-space: nowrap;
+}
+

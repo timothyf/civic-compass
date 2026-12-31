@@ -1,10 +1,17 @@
 import { initializeApp } from 'firebase/app';
 import {
+  FacebookAuthProvider,
   GoogleAuthProvider,
+  OAuthProvider,
+  createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
 } from 'firebase/auth';
 import {
   collection,
@@ -60,7 +67,39 @@ export function getStandaloneUrl() {
   return url.toString();
 }
 
-export async function signInWithGoogle() {
+function formatAuthError(err, providerLabel = 'Sign-in') {
+  const code = err?.code || '';
+  switch (code) {
+    case 'auth/operation-not-allowed':
+      return `${providerLabel} is not enabled yet for this app. Please use Google Sign-In or ask the administrator to enable ${providerLabel}.`;
+    case 'auth/account-exists-with-different-credential':
+      return 'An account already exists with this email using a different sign-in method (such as Google). Sign in with your original method instead.';
+    case 'auth/popup-closed-by-user':
+      return 'Sign-in window was closed before completing.';
+    case 'auth/popup-blocked':
+      return 'Your browser blocked the sign-in popup. Allow popups or open Civic Compass in a standalone browser tab.';
+    case 'auth/cancelled-popup-request':
+      return 'Another sign-in window is already open.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized for sign-in.';
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists. Switch to Sign In instead.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/weak-password':
+      return 'Password must be at least 6 characters long.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Invalid email or password. Double-check your credentials or reset your password.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a moment before trying again.';
+    default:
+      return err instanceof Error ? err.message : String(err);
+  }
+}
+
+async function signInWithOAuthPopup(provider, providerLabel) {
   const standaloneUrl = new URL(window.location.href);
   if (standaloneUrl.hostname === '127.0.0.1') {
     standaloneUrl.hostname = 'localhost';
@@ -69,7 +108,7 @@ export async function signInWithGoogle() {
   }
 
   try {
-    const result = await signInWithPopup(auth, new GoogleAuthProvider());
+    const result = await signInWithPopup(auth, provider);
     return { user: result.user };
   } catch (err) {
     const code = err?.code || '';
@@ -80,10 +119,79 @@ export async function signInWithGoogle() {
       code === 'auth/cancelled-popup-request' ||
       code === 'auth/unauthorized-domain';
     return {
-      error: err instanceof Error ? err.message : String(err),
+      error: formatAuthError(err, providerLabel),
       code,
-      needsExternalBrowser,
+      needsExternalBrowser: code !== 'auth/operation-not-allowed' && needsExternalBrowser,
       standaloneUrl: standaloneUrl.toString(),
+    };
+  }
+}
+
+export async function signInWithGoogle() {
+  return signInWithOAuthPopup(new GoogleAuthProvider(), 'Google Sign-In');
+}
+
+export async function signInWithFacebook() {
+  const provider = new FacebookAuthProvider();
+  provider.addScope('email');
+  provider.addScope('public_profile');
+  return signInWithOAuthPopup(provider, 'Facebook Login');
+}
+
+export async function signInWithApple() {
+  const provider = new OAuthProvider('apple.com');
+  provider.addScope('email');
+  provider.addScope('name');
+  return signInWithOAuthPopup(provider, 'Sign in with Apple');
+}
+
+export async function signInWithEmail(email, password) {
+  try {
+    const result = await signInWithEmailAndPassword(
+      auth,
+      String(email || '').trim(),
+      String(password || '')
+    );
+    return { user: result.user };
+  } catch (err) {
+    return {
+      error: formatAuthError(err, 'Email & Password'),
+      code: err?.code || '',
+    };
+  }
+}
+
+export async function createAccountWithEmail({ displayName, email, password }) {
+  try {
+    const cleanEmail = String(email || '').trim();
+    const cleanName = String(displayName || '').trim().slice(0, 80);
+    const result = await createUserWithEmailAndPassword(
+      auth,
+      cleanEmail,
+      String(password || '')
+    );
+    if (cleanName) {
+      await updateProfile(result.user, { displayName: cleanName });
+      await result.user.getIdToken(true);
+    }
+    sendEmailVerification(result.user).catch(() => {});
+    return { user: result.user, created: true };
+  } catch (err) {
+    return {
+      error: formatAuthError(err, 'Email & Password'),
+      code: err?.code || '',
+    };
+  }
+}
+
+export async function resetPasswordByEmail(email) {
+  try {
+    await sendPasswordResetEmail(auth, String(email || '').trim());
+    return { sent: true };
+  } catch (err) {
+    return {
+      error: formatAuthError(err, 'Password Reset'),
+      code: err?.code || '',
     };
   }
 }

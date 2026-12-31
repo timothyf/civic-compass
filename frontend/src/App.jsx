@@ -17,8 +17,6 @@ import {
 import { api } from './api/client';
 import {
   auth,
-  getStandaloneUrl,
-  signInWithGoogle,
   signOutUser,
   subscribeUserData,
 } from './firebase';
@@ -27,6 +25,7 @@ import ScoreResultsView from './components/ScoreResultsView';
 import CandidateMatchView from './components/CandidateMatchView';
 import SetupView from './components/SetupView';
 import AdminConsoleView from './components/AdminConsoleView';
+import AuthModal from './components/AuthModal';
 import { leaningTone } from './utils/scoring';
 
 const PENDING_INVITE_KEY = 'civic_compass_pending_invite';
@@ -68,6 +67,12 @@ export default function App() {
 
   const [authUser, setAuthUser] = useState(null);
   const [authFallbackUrl, setAuthFallbackUrl] = useState(null);
+  const [authModal, setAuthModal] = useState({
+    open: false,
+    mode: 'signin',
+    subtitle: '',
+  });
+  const authResolverRef = useRef(null);
 
   useEffect(() => {
     const onPopState = () => {
@@ -356,26 +361,51 @@ export default function App() {
     api.logVisit(window.location.pathname || '/');
   }, [authResolved, isAdminRoute]);
 
-  const ensureSignedIn = async () => {
-    if (auth.currentUser) return auth.currentUser;
-    const res = await signInWithGoogle();
-    if (res.redirected) return null;
-    if (res.user) {
+  const handleAuthModalSuccess = useCallback(
+    (user, meta = {}) => {
+      setAuthModal((prev) => ({ ...prev, open: false }));
       setAuthFallbackUrl(null);
-      showToast(`Signed in as ${res.user.displayName || res.user.email}`);
-      return res.user;
-    }
-    if (res.needsExternalBrowser) {
-      setAuthFallbackUrl(res.standaloneUrl || getStandaloneUrl());
-      showToast('Open in a browser tab to complete Google Sign-In');
-    } else if (res.error) {
-      showToast(res.error);
-    }
-    return null;
-  };
+      const label = user?.displayName || user?.email || 'your account';
+      showToast(
+        meta.created ? `Welcome, ${label}! Account created.` : `Signed in as ${label}`
+      );
+      if (authResolverRef.current) {
+        const resolve = authResolverRef.current;
+        authResolverRef.current = null;
+        resolve(user);
+      }
+    },
+    [showToast]
+  );
 
-  const handleSignInClick = async () => {
-    const user = await ensureSignedIn();
+  const handleAuthModalClose = useCallback(() => {
+    setAuthModal((prev) => ({ ...prev, open: false }));
+    if (authResolverRef.current) {
+      const resolve = authResolverRef.current;
+      authResolverRef.current = null;
+      resolve(null);
+    }
+  }, []);
+
+  const ensureSignedIn = useCallback((options = {}) => {
+    if (auth.currentUser) return Promise.resolve(auth.currentUser);
+    return new Promise((resolve) => {
+      if (authResolverRef.current) {
+        authResolverRef.current(null);
+      }
+      authResolverRef.current = resolve;
+      setAuthModal({
+        open: true,
+        mode: options.mode || 'signin',
+        subtitle: options.subtitle || '',
+      });
+    });
+  }, []);
+
+  const handleSignInClick = async (options = {}) => {
+    const mode = typeof options === 'string' ? options : options?.mode || 'signin';
+    const subtitle = typeof options === 'object' ? options?.subtitle || '' : '';
+    const user = await ensureSignedIn({ mode, subtitle });
     if (user) {
       await loadData(user, true);
     }
@@ -584,6 +614,16 @@ export default function App() {
       ? 'var(--right-primary)'
       : 'var(--center-primary)';
 
+  const authModalEl = (
+    <AuthModal
+      open={authModal.open}
+      initialMode={authModal.mode}
+      subtitle={authModal.subtitle}
+      onClose={handleAuthModalClose}
+      onSuccess={handleAuthModalSuccess}
+    />
+  );
+
   if (isAdminRoute) {
     return (
       <>
@@ -602,17 +642,19 @@ export default function App() {
           authUser={authUser}
           authLoading={!authResolved || loading}
           isAdmin={Boolean(profile?.is_admin)}
-          onSignIn={handleSignInClick}
+          onSignIn={() => handleSignInClick({ mode: 'signin' })}
           onSignOut={handleSignOutClick}
           onExitConsole={closeAdminConsole}
           onToggleIssueVisibility={handleUpdateIssue}
         />
+        {authModalEl}
       </>
     );
   }
 
   return (
     <div className="app-viewport">
+      {authModalEl}
       <div className="app-shell">
         <header className="app-header">
           <div className="brand-lockup">
@@ -676,7 +718,7 @@ export default function App() {
                 type="button"
                 id="sign-in-btn"
                 className="header-score-chip"
-                onClick={handleSignInClick}
+                onClick={() => handleSignInClick({ mode: 'signin' })}
               >
                 <LogIn size={13} />
                 <span>Sign in</span>
@@ -748,10 +790,18 @@ export default function App() {
                 type="button"
                 id="accept-invite-signin-btn"
                 className="btn btn-primary btn-sm"
-                onClick={handleSignInClick}
+                onClick={() =>
+                  handleSignInClick({
+                    mode: 'signup',
+                    subtitle:
+                      invitePreview.type === 'friend'
+                        ? `Create an account or sign in to connect with ${invitePreview.display_name}.`
+                        : `Create an account or sign in to join ${invitePreview.name}.`,
+                  })
+                }
               >
                 <LogIn size={14} />
-                Sign in with Google &amp; Connect
+                Create Account / Sign In &amp; Connect
               </button>
             </section>
           )}

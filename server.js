@@ -665,6 +665,7 @@ async function verifyBearer(req) {
     uid: decoded.uid,
     email: decoded.email || '',
     email_verified: Boolean(decoded.email_verified),
+    auth_provider: String(decoded.firebase?.sign_in_provider || 'google.com').slice(0, 40),
     name: decoded.name || decoded.email?.split('@')[0] || 'Member',
   };
 }
@@ -682,7 +683,7 @@ async function requireAuth(req, res, next) {
   try {
     const user = await verifyBearer(req);
     if (!user) {
-      return res.status(401).json({ error: 'Sign in with Google to continue' });
+      return res.status(401).json({ error: 'Sign in to continue' });
     }
     req.user = user;
     next();
@@ -695,18 +696,33 @@ async function ensureUserProfile(user) {
   const ref = db.collection('users').doc(user.uid);
   const snap = await ref.get();
   if (snap.exists) {
-    return { id: snap.id, ...snap.data() };
+    const data = snap.data();
+    if (!data.auth_provider && user.auth_provider) {
+      await ref.update({
+        auth_provider: user.auth_provider,
+        updatedAt: new Date().toISOString(),
+      });
+      return { id: snap.id, ...data, auth_provider: user.auth_provider };
+    }
+    return { id: snap.id, ...data };
   }
   const now = new Date().toISOString();
   const profile = {
     uid: user.uid,
     display_name: String(user.name || 'Member').slice(0, 80),
     email: String(user.email || '').slice(0, 160),
+    auth_provider: String(user.auth_provider || 'google.com').slice(0, 40),
     share_code: randomCode('CC', 6),
     createdAt: now,
     updatedAt: now,
   };
   await ref.set(profile);
+  recordUsageEvent({
+    event_type: 'user_joined',
+    uid: user.uid,
+    actor_name: profile.display_name,
+    summary: `Signed up via ${profile.auth_provider} (${profile.share_code})`,
+  });
   return { id: user.uid, ...profile };
 }
 
@@ -1718,6 +1734,7 @@ app.get('/api/v1/admin/overview', requireAuth, requireAdmin, async (_req, res) =
         uid,
         display_name: u.display_name || 'Member',
         email: u.email || '',
+        auth_provider: u.auth_provider || 'google.com',
         share_code: u.share_code || '',
         created_at: u.createdAt || null,
         last_active_at: lastActive,

@@ -252,11 +252,31 @@ export default function AdminConsoleView({
     await fetchOverview(true);
   };
 
+  const formatProvider = (provider) => {
+    switch (provider) {
+      case 'google.com':
+      case 'google':
+        return 'Google';
+      case 'apple.com':
+      case 'apple':
+        return 'Apple';
+      case 'facebook.com':
+      case 'facebook':
+        return 'Facebook';
+      case 'password':
+      case 'email':
+        return 'Email';
+      default:
+        return 'Google';
+    }
+  };
+
   const handleExportUsersCsv = () => {
     if (!filteredUsers.length) return;
     const header = [
       'Display Name',
       'Email',
+      'Sign-In Method',
       'Share Code',
       'Evaluations',
       'Latest Score',
@@ -269,6 +289,7 @@ export default function AdminConsoleView({
     const rows = filteredUsers.map((u) => [
       u.display_name,
       u.email,
+      formatProvider(u.auth_provider),
       u.share_code,
       u.assessment_count,
       u.latest_normalized_score ?? '',
@@ -314,13 +335,13 @@ export default function AdminConsoleView({
           </div>
           <h1 className="admin-page-title">Civic Compass Admin Console</h1>
           <p className="admin-subtitle">
-            Sign in with the administrator Google account to view users, app
-            usage, and issue analytics.
+            Sign in with the administrator account to view users, app usage, and
+            issue analytics.
           </p>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
             <button type="button" className="btn btn-primary" onClick={onSignIn}>
               <LogIn size={16} />
-              Sign in with Google
+              Sign In
             </button>
             <button
               type="button"
@@ -701,6 +722,7 @@ export default function AdminConsoleView({
                     <thead>
                       <tr>
                         <th>User</th>
+                        <th>Method</th>
                         <th>Share Code</th>
                         <th>Evaluations</th>
                         <th>Latest Score</th>
@@ -712,7 +734,7 @@ export default function AdminConsoleView({
                     <tbody>
                       {filteredUsers.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="empty-state">
+                          <td colSpan={8} className="empty-state">
                             No matching users found.
                           </td>
                         </tr>
@@ -734,6 +756,11 @@ export default function AdminConsoleView({
                               >
                                 {u.email || '—'}
                               </div>
+                            </td>
+                            <td>
+                              <span className="admin-provider-badge">
+                                {formatProvider(u.auth_provider)}
+                              </span>
                             </td>
                             <td>
                               <span className="mono-stat">{u.share_code}</span>

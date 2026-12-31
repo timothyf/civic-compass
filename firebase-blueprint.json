@@ -20,6 +20,11 @@
           "description": "User email address",
           "maxLength": 160
         },
+        "auth_provider": {
+          "type": "string",
+          "description": "Firebase Auth sign-in provider identifier (e.g. google.com, apple.com, facebook.com, password)",
+          "maxLength": 40
+        },
         "share_code": {
           "type": "string",
           "description": "Unique share code for connecting with friends",

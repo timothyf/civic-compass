@@ -777,9 +777,9 @@ export default function SetupView({
         <section className="card empty-state form-stack">
           <Users size={28} style={{ margin: '0 auto', opacity: 0.6 }} />
           <p style={{ margin: 0 }}>
-            Sign in with Google to get your personal share link, invite friends
-            (even if they haven&apos;t signed up yet), and compare scores side
-            by side.
+            Sign in or create an account with Google, Apple, Facebook, or email
+            to get your personal share link, invite friends, and compare scores
+            side by side.
           </p>
           <button
             type="button"
@@ -788,7 +788,7 @@ export default function SetupView({
             onClick={onSignIn}
           >
             <LogIn size={14} />
-            Sign in with Google
+            Sign In or Create Account
           </button>
         </section>
       ) : (
