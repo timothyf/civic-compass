@@ -31,6 +31,36 @@
           "maxLength": 16,
           "pattern": "^CC-[A-Z0-9]{6}$"
         },
+        "referred_by_uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who invited this user",
+          "maxLength": 128
+        },
+        "referred_by_name": {
+          "type": "string",
+          "description": "Display name of the referring user",
+          "maxLength": 80
+        },
+        "referred_by_code": {
+          "type": "string",
+          "description": "Personal share code or group invite code used to join",
+          "maxLength": 24
+        },
+        "referral_type": {
+          "type": "string",
+          "description": "Referral channel type (friend_invite or group_invite)",
+          "maxLength": 30
+        },
+        "referrer_source": {
+          "type": "string",
+          "description": "First-touch traffic/web referrer source (e.g. Friend Invite Link, facebook.com, Direct)",
+          "maxLength": 120
+        },
+        "referrer_url": {
+          "type": "string",
+          "description": "First-touch external referring URL",
+          "maxLength": 300
+        },
         "createdAt": {
           "type": "string",
           "description": "ISO timestamp when created"
@@ -281,6 +311,11 @@
           "type": "string",
           "description": "Short human-readable event detail",
           "maxLength": 200
+        },
+        "referrer_source": {
+          "type": "string",
+          "description": "Traffic referrer source captured on visit events",
+          "maxLength": 120
         },
         "createdAt": {
           "type": "string",

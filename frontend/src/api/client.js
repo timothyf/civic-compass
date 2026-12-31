@@ -97,29 +97,36 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ friend_group }),
     }),
-  joinFriendGroup: (invite_code) =>
+  joinFriendGroup: (invite_code, from_invite = false) =>
     request('/friend_groups/join', {
       method: 'POST',
-      body: JSON.stringify({ invite_code }),
+      body: JSON.stringify({ invite_code, from_invite }),
     }),
 
   getInvitePreview: (code) =>
     request(`/invite_preview?code=${encodeURIComponent(code)}`),
   getFriends: () => request('/friends'),
-  connectFriend: (share_code) =>
+  connectFriend: (share_code, from_invite = false) =>
     request('/friends/connect', {
       method: 'POST',
-      body: JSON.stringify({ share_code }),
+      body: JSON.stringify({ share_code, from_invite }),
     }),
   removeFriend: (friendUid) =>
     request(`/friends/${encodeURIComponent(friendUid)}`, {
       method: 'DELETE',
     }),
 
-  logVisit: (path) =>
+  recordAttribution: (attribution) =>
+    request('/profile/attribution', {
+      method: 'POST',
+      body: JSON.stringify(attribution),
+    }).catch(() => {}),
+  logVisit: (payload) =>
     request('/events/visit', {
       method: 'POST',
-      body: JSON.stringify({ path }),
+      body: JSON.stringify(
+        typeof payload === 'string' ? { path: payload } : payload
+      ),
     }).catch(() => {}),
   getAdminOverview: () => request('/admin/overview'),
 };

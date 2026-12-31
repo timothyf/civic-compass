@@ -30,6 +30,58 @@ import { leaningTone } from './utils/scoring';
 
 const PENDING_INVITE_KEY = 'civic_compass_pending_invite';
 const VISIT_LOGGED_KEY = 'civic_compass_visit_logged';
+const ATTRIBUTION_KEY = 'civic_compass_attribution';
+
+function readInitialAttribution() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const utmSource = (params.get('utm_source') || params.get('ref') || '').trim();
+    const hasInvite = Boolean(params.get('invite'));
+    const hasJoin = Boolean(params.get('join'));
+
+    let externalRefUrl = '';
+    let externalRefHost = '';
+    if (document.referrer) {
+      try {
+        const refUrl = new URL(document.referrer);
+        if (refUrl.hostname && refUrl.hostname !== window.location.hostname) {
+          externalRefUrl = refUrl.href.slice(0, 300);
+          externalRefHost = refUrl.hostname.replace(/^www\./i, '');
+        }
+      } catch {
+        // ignore malformed referrer
+      }
+    }
+
+    const freshSource =
+      utmSource ||
+      (hasInvite
+        ? 'Friend Invite Link'
+        : hasJoin
+        ? 'Group Invite Link'
+        : externalRefHost || '');
+
+    if (freshSource) {
+      const payload = {
+        referrer_source: freshSource.slice(0, 120),
+        referrer_url: externalRefUrl,
+      };
+      sessionStorage.setItem(ATTRIBUTION_KEY, JSON.stringify(payload));
+      return payload;
+    }
+
+    const cached = sessionStorage.getItem(ATTRIBUTION_KEY);
+    if (cached) {
+      const parsed = JSON.parse(cached);
+      if (parsed && typeof parsed.referrer_source === 'string') {
+        return parsed;
+      }
+    }
+    return { referrer_source: 'Direct', referrer_url: '' };
+  } catch {
+    return { referrer_source: 'Direct', referrer_url: '' };
+  }
+}
 
 function readInitialPendingInvite() {
   try {
@@ -96,6 +148,7 @@ export default function App() {
     setIsAdminRoute(false);
   }, []);
 
+  const [initialAttribution] = useState(() => readInitialAttribution());
   const [pendingInviteCode, setPendingInviteCode] = useState(() =>
     readInitialPendingInvite()
   );
@@ -237,13 +290,13 @@ export default function App() {
     (async () => {
       try {
         if (code.startsWith('CC-')) {
-          const res = await api.connectFriend(code);
+          const res = await api.connectFriend(code, true);
           const friendName = res.friend?.display_name || 'your friend';
           showToast(`Connected with ${friendName}!`);
           const friendsRes = await api.getFriends();
           setFriends(friendsRes.friends || []);
         } else if (code.startsWith('GRP-')) {
-          const res = await api.joinFriendGroup(code);
+          const res = await api.joinFriendGroup(code, true);
           const gName = res.friend_group?.name || 'the friend group';
           showToast(`Joined ${gName}!`);
           const groupsRes = await api.getFriendGroups();
@@ -358,8 +411,19 @@ export default function App() {
     } catch {
       // ignore storage errors
     }
-    api.logVisit(window.location.pathname || '/');
-  }, [authResolved, isAdminRoute]);
+    api.logVisit({
+      path: window.location.pathname || '/',
+      referrer_source: initialAttribution.referrer_source,
+      referrer_url: initialAttribution.referrer_url,
+    });
+  }, [authResolved, isAdminRoute, initialAttribution]);
+
+  // Persist first-touch web/UTM referrer source on signed-in user profile (non-destructive)
+  useEffect(() => {
+    if (!authUser || isAdminRoute) return;
+    if (!initialAttribution?.referrer_source) return;
+    api.recordAttribution(initialAttribution);
+  }, [authUser, isAdminRoute, initialAttribution]);
 
   const handleAuthModalSuccess = useCallback(
     (user, meta = {}) => {

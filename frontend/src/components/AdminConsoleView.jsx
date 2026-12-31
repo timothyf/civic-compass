@@ -220,12 +220,17 @@ export default function AdminConsoleView({
           (u) =>
             (u.display_name || '').toLowerCase().includes(q) ||
             (u.email || '').toLowerCase().includes(q) ||
-            (u.share_code || '').toLowerCase().includes(q)
+            (u.share_code || '').toLowerCase().includes(q) ||
+            (u.referred_by_name || '').toLowerCase().includes(q) ||
+            (u.referred_by_code || '').toLowerCase().includes(q) ||
+            (u.referrer_source || '').toLowerCase().includes(q)
         )
       : list;
 
     return [...matched].sort((a, b) => {
       if (userSort === 'evaluations') return b.assessment_count - a.assessment_count;
+      if (userSort === 'referrals')
+        return (b.referrals_count || 0) - (a.referrals_count || 0);
       if (userSort === 'newest')
         return String(b.created_at || '').localeCompare(String(a.created_at || ''));
       if (userSort === 'name')
@@ -278,6 +283,10 @@ export default function AdminConsoleView({
       'Email',
       'Sign-In Method',
       'Share Code',
+      'Referred By',
+      'Referrer Code',
+      'Traffic Source',
+      'Users Referred',
       'Evaluations',
       'Latest Score',
       'Leaning',
@@ -291,6 +300,10 @@ export default function AdminConsoleView({
       u.email,
       formatProvider(u.auth_provider),
       u.share_code,
+      u.referred_by_name ?? '',
+      u.referred_by_code ?? '',
+      u.referrer_source ?? 'Direct',
+      u.referrals_count ?? 0,
       u.assessment_count,
       u.latest_normalized_score ?? '',
       u.latest_leaning_label ?? '',
@@ -541,7 +554,9 @@ export default function AdminConsoleView({
                       {kpis.total_friendships}
                     </div>
                     <span className="admin-kpi-sub">
-                      1-on-1 connections · {kpis.total_friend_groups} groups
+                      1-on-1 · {kpis.total_friend_groups} groups ·{' '}
+                      {kpis.referred_users_count || 0} referred (
+                      {kpis.referred_users_pct || 0}%)
                     </span>
                   </div>
 
@@ -629,6 +644,127 @@ export default function AdminConsoleView({
                   </section>
                 </div>
 
+                <div className="admin-two-col">
+                  <section className="card form-stack">
+                    <div className="admin-card-head">
+                      <div>
+                        <h2 className="admin-section-title">
+                          Top User Referrers
+                        </h2>
+                        <p className="admin-card-sub">
+                          Members who invited other users via personal share or
+                          group links
+                        </p>
+                      </div>
+                    </div>
+
+                    {(data.top_referrers || []).length === 0 ? (
+                      <div className="empty-state" style={{ padding: '18px 8px' }}>
+                        No user-to-user referrals recorded yet. When someone
+                        signs up via a friend&apos;s invite link or code, the
+                        referring member appears here.
+                      </div>
+                    ) : (
+                      <div className="admin-activity-list">
+                        {(data.top_referrers || []).slice(0, 8).map((ref) => (
+                          <div
+                            key={ref.uid}
+                            className="group-member-row"
+                            style={{ gap: 10 }}
+                          >
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>
+                                {ref.display_name}{' '}
+                                {ref.share_code && (
+                                  <span
+                                    className="mono-stat"
+                                    style={{
+                                      fontSize: '0.72rem',
+                                      color: 'var(--ink-muted)',
+                                      fontWeight: 500,
+                                    }}
+                                  >
+                                    ({ref.share_code})
+                                  </span>
+                                )}
+                              </div>
+                              {ref.referred_users?.length > 0 && (
+                                <div
+                                  style={{
+                                    fontSize: '0.75rem',
+                                    color: 'var(--ink-muted)',
+                                    marginTop: 2,
+                                  }}
+                                >
+                                  Invited: {ref.referred_users.join(', ')}
+                                </div>
+                              )}
+                            </div>
+                            <span className="new-friend-pill" style={{ marginLeft: 0 }}>
+                              {ref.referral_count}{' '}
+                              {ref.referral_count === 1 ? 'referral' : 'referrals'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  <section className="card form-stack">
+                    <div className="admin-card-head">
+                      <div>
+                        <h2 className="admin-section-title">
+                          Traffic &amp; Referrer Sources
+                        </h2>
+                        <p className="admin-card-sub">
+                          Where signed-up users and 14-day visits originated
+                        </p>
+                      </div>
+                    </div>
+
+                    {(data.referrer_sources || []).length === 0 ? (
+                      <div className="empty-state" style={{ padding: '18px 8px' }}>
+                        No referrer source data recorded yet.
+                      </div>
+                    ) : (
+                      <div className="admin-dist-list">
+                        {(data.referrer_sources || []).slice(0, 8).map((src) => (
+                          <div key={src.source} className="admin-dist-row">
+                            <span
+                              className="admin-dist-label"
+                              title={src.source}
+                              style={{
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {src.source}
+                            </span>
+                            <div className="admin-dist-track">
+                              <div
+                                className="admin-dist-fill"
+                                style={{
+                                  width: `${Math.max(
+                                    src.pct,
+                                    src.user_count > 0 ? 5 : src.visit_count > 0 ? 3 : 0
+                                  )}%`,
+                                  background: src.source.includes('Invite')
+                                    ? 'var(--success)'
+                                    : 'var(--left-primary)',
+                                }}
+                              />
+                            </div>
+                            <span className="mono-stat admin-dist-val">
+                              {src.user_count}u · {src.visit_count}v
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                </div>
+
                 <section className="card form-stack">
                   <div className="admin-card-head">
                     <div>
@@ -688,7 +824,7 @@ export default function AdminConsoleView({
                       <input
                         id="admin-user-search"
                         className="admin-search-input"
-                        placeholder="Search name, email, or code…"
+                        placeholder="Search name, email, code, or referrer…"
                         value={userSearch}
                         onChange={(e) => setUserSearch(e.target.value)}
                       />
@@ -701,6 +837,7 @@ export default function AdminConsoleView({
                       onChange={(e) => setUserSort(e.target.value)}
                     >
                       <option value="last_active">Last Active</option>
+                      <option value="referrals">Most Referrals</option>
                       <option value="evaluations">Most Evaluations</option>
                       <option value="newest">Newest Joined</option>
                       <option value="name">Name (A–Z)</option>
@@ -723,6 +860,8 @@ export default function AdminConsoleView({
                       <tr>
                         <th>User</th>
                         <th>Method</th>
+                        <th>Referred By / Source</th>
+                        <th>Referrals</th>
                         <th>Share Code</th>
                         <th>Evaluations</th>
                         <th>Latest Score</th>
@@ -734,7 +873,7 @@ export default function AdminConsoleView({
                     <tbody>
                       {filteredUsers.length === 0 ? (
                         <tr>
-                          <td colSpan={8} className="empty-state">
+                          <td colSpan={10} className="empty-state">
                             No matching users found.
                           </td>
                         </tr>
@@ -761,6 +900,47 @@ export default function AdminConsoleView({
                               <span className="admin-provider-badge">
                                 {formatProvider(u.auth_provider)}
                               </span>
+                            </td>
+                            <td>
+                              {u.referred_by_name ? (
+                                <div>
+                                  <div style={{ fontWeight: 600, fontSize: '0.8rem' }}>
+                                    {u.referred_by_name}
+                                  </div>
+                                  <div
+                                    style={{
+                                      fontSize: '0.72rem',
+                                      color: 'var(--ink-muted)',
+                                    }}
+                                  >
+                                    {u.referred_by_code || u.referrer_source}
+                                  </div>
+                                </div>
+                              ) : (
+                                <span
+                                  className="admin-provider-badge"
+                                  title={u.referrer_url || u.referrer_source || 'Direct'}
+                                >
+                                  {u.referrer_source || 'Direct'}
+                                </span>
+                              )}
+                            </td>
+                            <td>
+                              {u.referrals_count > 0 ? (
+                                <span
+                                  className="new-friend-pill"
+                                  style={{ marginLeft: 0 }}
+                                >
+                                  {u.referrals_count}
+                                </span>
+                              ) : (
+                                <span
+                                  className="mono-stat"
+                                  style={{ color: 'var(--ink-muted)' }}
+                                >
+                                  0
+                                </span>
+                              )}
                             </td>
                             <td>
                               <span className="mono-stat">{u.share_code}</span>

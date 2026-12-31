@@ -642,16 +642,53 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-function recordUsageEvent({ event_type, uid = '', actor_name = '', summary = '' }) {
-  db.collection('usage_events')
-    .add({
-      event_type: String(event_type || 'unknown').slice(0, 60),
-      uid: String(uid || '').slice(0, 128),
-      actor_name: String(actor_name || '').slice(0, 80),
-      summary: String(summary || '').slice(0, 200),
-      createdAt: new Date().toISOString(),
-    })
-    .catch(() => {});
+function recordUsageEvent({
+  event_type,
+  uid = '',
+  actor_name = '',
+  summary = '',
+  referrer_source = '',
+}) {
+  const doc = {
+    event_type: String(event_type || 'unknown').slice(0, 60),
+    uid: String(uid || '').slice(0, 128),
+    actor_name: String(actor_name || '').slice(0, 80),
+    summary: String(summary || '').slice(0, 200),
+    createdAt: new Date().toISOString(),
+  };
+  if (referrer_source) {
+    doc.referrer_source = String(referrer_source).slice(0, 120);
+  }
+  db.collection('usage_events').add(doc).catch(() => {});
+}
+
+async function recordUserReferrer(
+  userUid,
+  { referred_by_uid, referred_by_name, referred_by_code, referral_type }
+) {
+  if (!userUid || !referred_by_uid || userUid === referred_by_uid) return;
+  try {
+    const ref = db.collection('users').doc(userUid);
+    const snap = await ref.get();
+    if (!snap.exists) return;
+    const data = snap.data();
+    if (data.referred_by_uid) return; // preserve first-touch inviter
+
+    const patch = {
+      referred_by_uid: String(referred_by_uid).slice(0, 128),
+      referred_by_name: String(referred_by_name || 'Member').slice(0, 80),
+      referred_by_code: String(referred_by_code || '').slice(0, 24),
+      referral_type: String(referral_type || 'friend_invite').slice(0, 30),
+      updatedAt: new Date().toISOString(),
+    };
+    if (!data.referrer_source || data.referrer_source === 'Direct') {
+      patch.referrer_source =
+        referral_type === 'group_invite' ? 'Group Invite Link' : 'Friend Invite Link';
+    }
+    await ref.update(patch);
+  } catch {
+    // non-blocking attribution helper
+  }
 }
 
 // --- Auth Middleware (Firebase Admin SDK verifyIdToken) ---
@@ -884,6 +921,30 @@ app.patch('/api/v1/profile', requireAuth, async (req, res) => {
         is_admin: isAdminUser(req.user),
       },
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/profile/attribution', requireAuth, async (req, res) => {
+  try {
+    const profile = await ensureUserProfile(req.user);
+    const source = String(req.body?.referrer_source || '').trim().slice(0, 120);
+    const url = String(req.body?.referrer_url || '').trim().slice(0, 300);
+
+    const patch = {};
+    if (source && !profile.referrer_source) {
+      patch.referrer_source = source;
+    }
+    if (url && !profile.referrer_url) {
+      patch.referrer_url = url;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      patch.updatedAt = new Date().toISOString();
+      await db.collection('users').doc(req.user.uid).update(patch);
+    }
+    res.status(204).end();
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1305,7 +1366,7 @@ app.post('/api/v1/friend_groups', requireAuth, async (req, res) => {
 
 app.post('/api/v1/friend_groups/join', requireAuth, async (req, res) => {
   try {
-    await ensureUserProfile(req.user);
+    const myProfile = await ensureUserProfile(req.user);
     const code = String(req.body?.invite_code || '').trim().toUpperCase();
     if (!code) return res.status(422).json({ error: 'Invite code is required' });
 
@@ -1320,9 +1381,33 @@ app.post('/api/v1/friend_groups/join', requireAuth, async (req, res) => {
     }
 
     const groupRef = snap.docs[0].ref;
+    const groupData = snap.docs[0].data();
     await groupRef.update({
       memberIds: FieldValue.arrayUnion(req.user.uid),
     });
+
+    if (
+      !myProfile.referred_by_uid &&
+      groupData.ownerId &&
+      groupData.ownerId !== req.user.uid
+    ) {
+      const ownerSnap = await db.collection('users').doc(groupData.ownerId).get();
+      const ownerData = ownerSnap.exists ? ownerSnap.data() : null;
+      const fromInvite = Boolean(req.body?.from_invite);
+      const ownerEarlier =
+        ownerData?.createdAt && myProfile.createdAt
+          ? ownerData.createdAt <= myProfile.createdAt
+          : true;
+      if (fromInvite || ownerEarlier) {
+        await recordUserReferrer(req.user.uid, {
+          referred_by_uid: groupData.ownerId,
+          referred_by_name: ownerData?.display_name || groupData.name || 'Group Host',
+          referred_by_code: code,
+          referral_type: 'group_invite',
+        });
+      }
+    }
+
     const updated = await groupRef.get();
     recordUsageEvent({
       event_type: 'group_joined',
@@ -1453,7 +1538,7 @@ app.get('/api/v1/friends', requireAuth, async (req, res) => {
 
 app.post('/api/v1/friends/connect', requireAuth, async (req, res) => {
   try {
-    await ensureUserProfile(req.user);
+    const myProfile = await ensureUserProfile(req.user);
     const code = String(req.body?.share_code || '').trim().toUpperCase();
     if (!/^CC-[A-Z0-9]{6}$/.test(code)) {
       return res.status(422).json({ error: 'Enter a valid personal share code (e.g. CC-7K9P2M)' });
@@ -1470,6 +1555,7 @@ app.post('/api/v1/friends/connect', requireAuth, async (req, res) => {
     }
 
     const targetUid = userSnap.docs[0].id;
+    const targetData = userSnap.docs[0].data() || {};
     if (targetUid === req.user.uid) {
       return res.status(422).json({ error: 'You cannot connect with your own share code' });
     }
@@ -1491,8 +1577,24 @@ app.post('/api/v1/friends/connect', requireAuth, async (req, res) => {
         event_type: 'friend_connected',
         uid: req.user.uid,
         actor_name: req.user.name,
-        summary: `Connected with ${userSnap.docs[0].data()?.display_name || code}`,
+        summary: `Connected with ${targetData.display_name || code}`,
       });
+    }
+
+    if (!myProfile.referred_by_uid) {
+      const fromInvite = Boolean(req.body?.from_invite);
+      const targetEarlier =
+        targetData.createdAt && myProfile.createdAt
+          ? targetData.createdAt <= myProfile.createdAt
+          : true;
+      if (fromInvite || targetEarlier) {
+        await recordUserReferrer(req.user.uid, {
+          referred_by_uid: targetUid,
+          referred_by_name: targetData.display_name || code,
+          referred_by_code: code,
+          referral_type: 'friend_invite',
+        });
+      }
     }
 
     const myAssessment = await latestAssessmentForUser(req.user.uid);
@@ -1536,11 +1638,16 @@ app.delete('/api/v1/friends/:friendUid', requireAuth, async (req, res) => {
 // --- Usage Telemetry & Admin Analytics Console API ---
 app.post('/api/v1/events/visit', optionalAuth, (req, res) => {
   const visitPath = String(req.body?.path || '/').slice(0, 80);
+  const referrerSource = String(req.body?.referrer_source || 'Direct').trim().slice(0, 120) || 'Direct';
   recordUsageEvent({
     event_type: 'app_visit',
     uid: req.user?.uid || '',
     actor_name: req.user?.name || 'Visitor',
-    summary: `Visited ${visitPath}`,
+    referrer_source: referrerSource,
+    summary:
+      referrerSource && referrerSource !== 'Direct'
+        ? `Visited ${visitPath} (via ${referrerSource})`
+        : `Visited ${visitPath}`,
   });
   res.status(204).end();
 });
@@ -1672,6 +1779,7 @@ app.get('/api/v1/admin/overview', requireAuth, requireAdmin, async (_req, res) =
 
     // Process usage events
     let visits14d = 0;
+    const visitSourceCounts = new Map();
     const allEvents = eventsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     for (const ev of allEvents) {
       const tsStr = ev.createdAt || '';
@@ -1682,7 +1790,11 @@ app.get('/api/v1/admin/overview', requireAuth, requireAdmin, async (_req, res) =
       const dayKey = tsStr.slice(0, 10);
       const bucket = dailyMap.get(dayKey);
       if (ev.event_type === 'app_visit') {
-        if (tsMs >= fourteenDaysAgoMs) visits14d += 1;
+        if (tsMs >= fourteenDaysAgoMs) {
+          visits14d += 1;
+          const src = ev.referrer_source || 'Direct';
+          visitSourceCounts.set(src, (visitSourceCounts.get(src) || 0) + 1);
+        }
         if (bucket) bucket.visits += 1;
       } else if (
         ['friend_connected', 'group_created', 'group_joined'].includes(ev.event_type)
@@ -1691,10 +1803,64 @@ app.get('/api/v1/admin/overview', requireAuth, requireAdmin, async (_req, res) =
       }
     }
 
+    // Index raw user profiles by UID first for referrer lookups & historical inference
+    const rawUserByUid = new Map(usersSnap.docs.map((d) => [d.id, d.data()]));
+
+    // Historical fallback: infer inviter from earliest friendship or group joined when referred_by_uid was not yet stored
+    const inferredReferrerByUid = new Map();
+    const sortedFriendships = friendshipsSnap.docs
+      .map((d) => d.data())
+      .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+    for (const f of sortedFriendships) {
+      const requester = f.requestedBy;
+      const ids = Array.isArray(f.userIds) ? f.userIds : [];
+      if (!requester || ids.length !== 2 || inferredReferrerByUid.has(requester)) continue;
+      const otherUid = ids.find((id) => id !== requester);
+      if (!otherUid) continue;
+      const reqUser = rawUserByUid.get(requester);
+      const otherUser = rawUserByUid.get(otherUid);
+      if (
+        reqUser &&
+        otherUser &&
+        (!reqUser.createdAt || !otherUser.createdAt || otherUser.createdAt <= reqUser.createdAt)
+      ) {
+        inferredReferrerByUid.set(requester, {
+          referred_by_uid: otherUid,
+          referred_by_name: otherUser.display_name || 'Member',
+          referred_by_code: otherUser.share_code || '',
+          referral_type: 'friend_invite',
+        });
+      }
+    }
+    for (const doc of groupsSnap.docs) {
+      const g = doc.data();
+      const ownerId = g.ownerId;
+      const ownerUser = ownerId ? rawUserByUid.get(ownerId) : null;
+      const memberIds = Array.isArray(g.memberIds) ? g.memberIds : [];
+      for (const memberUid of memberIds) {
+        if (!ownerId || memberUid === ownerId || inferredReferrerByUid.has(memberUid)) continue;
+        const memberUser = rawUserByUid.get(memberUid);
+        if (
+          memberUser &&
+          ownerUser &&
+          (!memberUser.createdAt || !ownerUser.createdAt || ownerUser.createdAt <= memberUser.createdAt)
+        ) {
+          inferredReferrerByUid.set(memberUid, {
+            referred_by_uid: ownerId,
+            referred_by_name: ownerUser.display_name || g.name || 'Group Host',
+            referred_by_code: g.invite_code || '',
+            referral_type: 'group_invite',
+          });
+        }
+      }
+    }
+
     // Process users directory & leaning distribution (using each user's latest evaluation)
     const usersById = new Map();
     const leaningCounts = new Map(LEANING_BANDS.map((b) => [b, 0]));
     const latestScores = [];
+    const referralsByReferrerUid = new Map();
+    const userSourceCounts = new Map();
 
     const usersList = usersSnap.docs.map((doc) => {
       const u = doc.data();
@@ -1730,12 +1896,54 @@ app.get('/api/v1/admin/overview', requireAuth, requireAdmin, async (_req, res) =
         .sort()
         .pop() || null;
 
+      const fallbackRef = inferredReferrerByUid.get(uid) || null;
+      const referredByUid = u.referred_by_uid || fallbackRef?.referred_by_uid || null;
+      const referredByUser = referredByUid ? rawUserByUid.get(referredByUid) : null;
+      const referredByName =
+        u.referred_by_name ||
+        referredByUser?.display_name ||
+        fallbackRef?.referred_by_name ||
+        null;
+      const referredByCode =
+        u.referred_by_code ||
+        referredByUser?.share_code ||
+        fallbackRef?.referred_by_code ||
+        null;
+      const referralType = u.referral_type || fallbackRef?.referral_type || null;
+
+      const referrerSource =
+        u.referrer_source ||
+        (referralType === 'friend_invite'
+          ? 'Friend Invite Link'
+          : referralType === 'group_invite'
+          ? 'Group Invite Link'
+          : 'Direct');
+
+      userSourceCounts.set(
+        referrerSource,
+        (userSourceCounts.get(referrerSource) || 0) + 1
+      );
+
+      if (referredByUid) {
+        if (!referralsByReferrerUid.has(referredByUid)) {
+          referralsByReferrerUid.set(referredByUid, []);
+        }
+        referralsByReferrerUid.get(referredByUid).push(u.display_name || 'Member');
+      }
+
       const row = {
         uid,
         display_name: u.display_name || 'Member',
         email: u.email || '',
         auth_provider: u.auth_provider || 'google.com',
         share_code: u.share_code || '',
+        referred_by_uid: referredByUid,
+        referred_by_name: referredByName,
+        referred_by_code: referredByCode,
+        referral_type: referralType,
+        referrer_source: referrerSource,
+        referrer_url: u.referrer_url || '',
+        referrals_count: 0,
         created_at: u.createdAt || null,
         last_active_at: lastActive,
         assessment_count: userAssessments.length,
@@ -1751,9 +1959,54 @@ app.get('/api/v1/admin/overview', requireAuth, requireAdmin, async (_req, res) =
       return row;
     });
 
+    for (const row of usersList) {
+      row.referrals_count = (referralsByReferrerUid.get(row.uid) || []).length;
+    }
+
     usersList.sort((a, b) =>
       String(b.last_active_at || '').localeCompare(String(a.last_active_at || ''))
     );
+
+    const topReferrers = Array.from(referralsByReferrerUid.entries())
+      .map(([refUid, referredNames]) => {
+        const refUser = usersById.get(refUid);
+        return {
+          uid: refUid,
+          display_name: refUser?.display_name || 'Member',
+          share_code: refUser?.share_code || '',
+          referral_count: referredNames.length,
+          referred_users: referredNames.slice(0, 8),
+        };
+      })
+      .sort((a, b) => b.referral_count - a.referral_count || a.display_name.localeCompare(b.display_name));
+
+    const allSourceKeys = new Set([
+      ...userSourceCounts.keys(),
+      ...visitSourceCounts.keys(),
+    ]);
+    const totalUsersForPct = usersList.length || 1;
+    const referrerSources = Array.from(allSourceKeys)
+      .map((source) => {
+        const userCount = userSourceCounts.get(source) || 0;
+        const visitCount = visitSourceCounts.get(source) || 0;
+        return {
+          source,
+          user_count: userCount,
+          visit_count: visitCount,
+          pct:
+            usersList.length > 0
+              ? Number(((userCount / totalUsersForPct) * 100).toFixed(1))
+              : 0,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.user_count - a.user_count ||
+          b.visit_count - a.visit_count ||
+          a.source.localeCompare(b.source)
+      );
+
+    const referredUsersCount = usersList.filter((u) => Boolean(u.referred_by_uid)).length;
 
     // Issue analytics
     const issueAnalytics = issuesSnap.docs
@@ -1906,6 +2159,11 @@ app.get('/api/v1/admin/overview', requireAuth, requireAdmin, async (_req, res) =
         total_issues: issueAnalytics.length,
         total_friendships: friendshipsSnap.size,
         total_friend_groups: groupsSnap.size,
+        referred_users_count: referredUsersCount,
+        referred_users_pct:
+          usersList.length > 0
+            ? Number(((referredUsersCount / usersList.length) * 100).toFixed(1))
+            : 0,
         custom_candidates: customCandidatesCount,
         total_visits_14d: visits14d,
         total_issue_ratings: totalRatings,
@@ -1919,6 +2177,8 @@ app.get('/api/v1/admin/overview', requireAuth, requireAdmin, async (_req, res) =
       },
       daily_series: Array.from(dailyMap.values()),
       leaning_distribution: leaningDistribution,
+      top_referrers: topReferrers,
+      referrer_sources: referrerSources,
       issue_analytics: issueAnalytics,
       users: usersList,
       friend_groups: friendGroupsList,
